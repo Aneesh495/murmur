@@ -44,20 +44,27 @@
               (loop a (cdr b) (if hit (cons hit out) out)))))))
 
 (define (spans-subtract a b)
-  (let ((cuts (spans-normalize b)))
-    (append-map
-     (lambda (s)
-       (let loop ((cursor (car s)) (rest cuts) (out '()))
-         (cond
-          ((>= cursor (cdr s)) (reverse out))
-          ((or (null? rest) (>= (caar rest) (cdr s)))
-           (reverse (cons (span cursor (cdr s)) out)))
-          ((<= (cdar rest) cursor) (loop cursor (cdr rest) out))
-          (else
-           (loop (min (cdr s) (cdar rest)) (cdr rest)
-                 (if (< cursor (caar rest))
-                     (cons (span cursor (caar rest)) out) out))))))
-     (spans-normalize a))))
+  ;; Walk both normalized lists once. Keep a cut that extends into the next
+  ;; source span, but never look again at cuts entirely behind the cursor.
+  (let loop ((sources (spans-normalize a))
+             (cuts (spans-normalize b))
+             (out '()))
+    (cond
+     ((null? sources) (reverse out))
+     ((null? cuts) (append (reverse out) sources))
+     (else
+      (let ((source (car sources)) (cut (car cuts)))
+        (cond
+         ((<= (cdr cut) (car source)) (loop sources (cdr cuts) out))
+         ((<= (cdr source) (car cut)) (loop (cdr sources) cuts (cons source out)))
+         (else
+          (let ((out (if (< (car source) (car cut))
+                         (cons (span (car source) (car cut)) out)
+                         out)))
+            (if (>= (cdr cut) (cdr source))
+                (loop (cdr sources) cuts out)
+                (loop (cons (span (cdr cut) (cdr source)) (cdr sources))
+                      (cdr cuts) out))))))))))
 
 (define (spans-complement spans length)
   (spans-subtract (list (span 0 length)) spans))
