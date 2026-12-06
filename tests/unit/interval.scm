@@ -8,6 +8,15 @@
   (check-equal '((0 . 6)) (spans-expand '((2 . 4)) 2 6))
   (check (not (span-contains? (span 1 2) 2)))
   (check-error 'interval (lambda () (span 3 2))))
+(test "subtraction carries cuts across source spans"
+  (check-equal '((0 . 1) (8 . 10) (12 . 13))
+               (spans-subtract '((12 . 13) (7 . 10) (0 . 2) (4 . 6))
+                               '((10 . 12) (1 . 5) (5 . 8) (2 . 2))))
+  (check-equal '((4 . 10))
+               (spans-subtract '((0 . 2) (3 . 10)) '((0 . 4))))
+  (check-equal '((0 . 2) (4 . 6))
+               (spans-subtract '((0 . 2) (4 . 6)) '((2 . 4))))
+  (check-equal '() (spans-subtract '((1 . 2) (3 . 4)) '((0 . 5)))))
 (test "interval algebra against point sets"
   (let ((sets '(() ((0 . 2)) ((2 . 5)) ((0 . 1) (3 . 7)) ((1 . 5) (4 . 8)))))
     (for-each
