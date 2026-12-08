@@ -35,7 +35,7 @@ def source_manifest():
             for p in (ROOT / directory).rglob("*")
             if p.is_file() and "__pycache__" not in p.parts and p.suffix != ".md"
         )
-    files += [ROOT / "Makefile", ROOT / ".gitignore"]
+    files += [ROOT / "Makefile", ROOT / ".gitignore", ROOT / "bin/murmur"]
     entries = {
         str(p.relative_to(ROOT)): hashlib.sha256(p.read_bytes()).hexdigest()
         for p in sorted(files)
