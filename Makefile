@@ -11,7 +11,7 @@ native: .cache/native/fingerprint.so
 
 .cache/native/fingerprint.so: native/fingerprint.c
 	mkdir -p .cache/native
-	$(CC) -std=c11 -Wall -Wextra -Werror -O2 $(SHARED_FLAGS) $< -o $@
+	$(CC) $(CPPFLAGS) -std=c11 -Wall -Wextra -Werror -O2 $(CFLAGS) $(SHARED_FLAGS) $< $(LDFLAGS) -o $@
 
 build: native
 	$(RUN) scripts/build.scm
