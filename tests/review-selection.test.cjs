@@ -70,3 +70,17 @@ test("blank start does not select from zero or enable patch export", () => {
   assert.equal($("selection").textContent, "00:00.000 / 00:00.500");
   assert.match($("selection-status").textContent, /Enter a positive range/);
 });
+
+test("reset clears the selection controls and disables patch export", () => {
+  const $ = openReview();
+  $("selection-start").value = "0";
+  $("selection-end").value = "0.5";
+  $("set-selection").click();
+  assert.equal($("patch").disabled, false);
+  $("reset").click();
+  assert.equal($("selection").textContent, "No selection");
+  assert.equal($("selection-start").value, "");
+  assert.equal($("selection-end").value, "");
+  assert.equal($("patch").disabled, true);
+  assert.equal($("selection-status").textContent, "");
+});

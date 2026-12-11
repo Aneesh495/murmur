@@ -24,6 +24,12 @@ async function check() {
     await page.locator('#set-selection').click();
     assert.equal(await page.locator('#selection').textContent(), '00:00.000 / 00:00.500');
     assert.equal(await page.locator('#patch').isEnabled(), true);
+    await page.locator('#reset').click();
+    assert.equal(await page.locator('#selection').textContent(), 'No selection');
+    assert.equal(await page.locator('#selection-start').inputValue(), '');
+    assert.equal(await page.locator('#selection-end').inputValue(), '');
+    assert.equal(await page.locator('#patch').isDisabled(), true);
+    assert.equal(await page.locator('#selection-status').textContent(), '');
     assert.deepEqual(errors, []);
     console.log('Rendered review bundle rejects blank start and accepts explicit zero.');
   } finally {

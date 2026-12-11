@@ -78,6 +78,9 @@
       $("selection-end").value = selection[1].toFixed(6);
     }
     if (!selection) {
+      $("selection-start").value = "";
+      $("selection-end").value = "";
+      $("selection-status").textContent = "";
       looping = false;
       $("loop").setAttribute("aria-pressed", "false");
     }
