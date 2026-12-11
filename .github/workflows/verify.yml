@@ -27,6 +27,13 @@ jobs:
         run: brew install guile
       - name: Verify source, algorithms, and whole commands
         run: make verify
+      - name: Check the rendered synthetic review bundle in Chromium
+        if: runner.os == 'Linux'
+        run: |
+          make demo
+          npm install --prefix "$RUNNER_TEMP/murmur-browser" --no-save --package-lock=false playwright@1.65.2
+          "$RUNNER_TEMP/murmur-browser/node_modules/.bin/playwright" install chromium
+          PLAYWRIGHT_ROOT="$RUNNER_TEMP/murmur-browser" node tests/review-browser.cjs
       - name: Preserve raw check results
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

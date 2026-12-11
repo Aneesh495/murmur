@@ -49,8 +49,8 @@
   $("selection-start").max = String(duration);
   $("selection-end").max = String(duration);
   $("set-selection").addEventListener("click", () => {
-    const start = Number($("selection-start").value),
-      end = Number($("selection-end").value);
+    const start = $("selection-start").valueAsNumber,
+      end = $("selection-end").valueAsNumber;
     if (
       !Number.isFinite(start) ||
       !Number.isFinite(end) ||
