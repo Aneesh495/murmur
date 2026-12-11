@@ -1,0 +1,72 @@
+"use strict";
+const assert = require("node:assert/strict");
+const { readFileSync } = require("node:fs");
+const { join } = require("node:path");
+const test = require("node:test");
+const { runInNewContext } = require("node:vm");
+const MurmurCore = require("../src/murmur/assets/review-core.js");
+const script = readFileSync(join(__dirname, "../src/murmur/assets/review.js"), "utf8");
+
+function openReview() {
+  function element() {
+    const handlers = new Map();
+    return {
+      value: "",
+      textContent: "",
+      style: {},
+      paused: true,
+      get valueAsNumber() { return this.value === "" ? NaN : Number(this.value); },
+      append() {},
+      replaceChildren() {},
+      setAttribute() {},
+      addEventListener(name, callback) { handlers.set(name, callback); },
+      click() { handlers.get("click")?.(); },
+      getBoundingClientRect() { return { width: 320, height: 100 }; },
+      getContext() {
+        return {
+          setTransform() {}, clearRect() {}, beginPath() {}, moveTo() {},
+          lineTo() {}, stroke() {}, fillRect() {}, fillText() {}, fill() {},
+        };
+      },
+    };
+  }
+  const elements = new Map();
+  const $ = (id) => {
+    if (!elements.has(id)) elements.set(id, element());
+    return elements.get(id);
+  };
+  $("review-data").textContent = JSON.stringify({
+    plan: {
+      rate: 1000, frames: 2000, channels: 1, markers: [],
+      sources: [{ id: "fixture", rate: 1000, redactions: [] }],
+      clips: [{ id: "clip", source: "fixture", at: 0, frames: 2000,
+        sourceStart: 0, sourceEnd: 2000, redactions: [] }],
+    },
+    analysis: { audio: { waveform: [[]], channels: [] }, silenceSuggestions: [] },
+  });
+  runInNewContext(script, {
+    document: { getElementById: $, createElement: element, addEventListener() {} },
+    window: {}, ResizeObserver: class { observe() {} }, MurmurCore,
+  });
+  return $;
+}
+
+test("blank start does not select from zero or enable patch export", () => {
+  const $ = openReview();
+  $("selection-end").value = "0.5";
+  $("set-selection").click();
+  assert.equal($("selection").textContent, "No selection");
+  assert.equal($("patch").disabled, true);
+  assert.match($("selection-status").textContent, /Enter a positive range/);
+
+  $("selection-start").value = "0";
+  $("set-selection").click();
+  assert.equal($("selection").textContent, "00:00.000 / 00:00.500");
+  assert.equal($("patch").disabled, false);
+
+  $("selection-start").value = "0.25";
+  $("selection-end").value = "";
+  $("set-selection").click();
+  assert.equal($("selection").textContent, "00:00.000 / 00:00.500");
+  assert.match($("selection-status").textContent, /Enter a positive range/);
+});

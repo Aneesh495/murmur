@@ -1,0 +1,34 @@
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const { createRequire } = require('node:module');
+const { pathToFileURL } = require('node:url');
+const { chromium } = createRequire(path.resolve(
+  process.env.PLAYWRIGHT_ROOT || __dirname, 'package.json'
+))('playwright');
+
+async function check() {
+  const review = pathToFileURL(path.resolve(process.argv[2] || 'build/demo/review/review.html'));
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM || undefined });
+  try {
+    const page = await browser.newPage({ viewport: { width: 390, height: 820 } });
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    await page.goto(review.href);
+    await page.locator('#selection-start').fill('');
+    await page.locator('#selection-end').fill('0.5');
+    await page.locator('#set-selection').click();
+    assert.equal(await page.locator('#selection').textContent(), 'No selection');
+    assert.equal(await page.locator('#patch').isDisabled(), true);
+    assert.match(await page.locator('#selection-status').textContent(), /Enter a positive range/);
+    await page.locator('#selection-start').fill('0');
+    await page.locator('#set-selection').click();
+    assert.equal(await page.locator('#selection').textContent(), '00:00.000 / 00:00.500');
+    assert.equal(await page.locator('#patch').isEnabled(), true);
+    assert.deepEqual(errors, []);
+    console.log('Rendered review bundle rejects blank start and accepts explicit zero.');
+  } finally {
+    await browser.close();
+  }
+}
+
+check().catch(error => { console.error(error); process.exitCode = 1; });
