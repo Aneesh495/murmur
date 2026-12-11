@@ -14,6 +14,7 @@ async function check() {
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
     await page.goto(review.href);
+    await page.locator('#selection-start').fill('');
     await page.locator('#selection-end').fill('0.5');
     await page.locator('#set-selection').click();
     assert.equal(await page.locator('#selection').textContent(), 'No selection');
