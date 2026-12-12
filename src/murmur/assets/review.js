@@ -320,6 +320,12 @@
     if (selection) {
       looping = !looping;
       $("loop").setAttribute("aria-pressed", String(looping));
+      if (
+        looping &&
+        (audio.currentTime < selection[0] || audio.currentTime >= selection[1])
+      ) {
+        seek(selection[0]);
+      }
     }
   });
   $("zoom").addEventListener("input", (e) => {

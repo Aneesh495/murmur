@@ -84,3 +84,21 @@ test("reset clears the selection controls and disables patch export", () => {
   assert.equal($("patch").disabled, true);
   assert.equal($("selection-status").textContent, "");
 });
+
+test("enabling loop starts at the selected range when the playhead is outside", () => {
+  const $ = openReview();
+  $("selection-start").value = "0.5";
+  $("selection-end").value = "1";
+  $("set-selection").click();
+
+  for (const at of [0.1, 1, 1.5]) {
+    $("audio").currentTime = at;
+    $("loop").click();
+    assert.equal($("audio").currentTime, 0.5);
+    $("loop").click();
+  }
+
+  $("audio").currentTime = 0.75;
+  $("loop").click();
+  assert.equal($("audio").currentTime, 0.75);
+});

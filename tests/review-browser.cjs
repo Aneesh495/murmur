@@ -24,6 +24,12 @@ async function check() {
     await page.locator('#set-selection').click();
     assert.equal(await page.locator('#selection').textContent(), '00:00.000 / 00:00.500');
     assert.equal(await page.locator('#patch').isEnabled(), true);
+    await page.locator('#selection-start').fill('0.1');
+    await page.locator('#selection-end').fill('0.5');
+    await page.locator('#set-selection').click();
+    await page.locator('#loop').click();
+    await page.waitForFunction(() => Math.abs(document.querySelector('#audio').currentTime - 0.1) < 0.001);
+    assert.equal(await page.locator('#loop').getAttribute('aria-pressed'), 'true');
     await page.locator('#reset').click();
     assert.equal(await page.locator('#selection').textContent(), 'No selection');
     assert.equal(await page.locator('#selection-start').inputValue(), '');
