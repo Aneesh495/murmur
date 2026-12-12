@@ -38,12 +38,27 @@ assert.deepEqual(sourceIntervals(plan, 0, 2), [
 ]);
 assert.deepEqual(sourceIntervals(plan, 3, 4), []);
 assert.throws(() => sourceIntervals(plan, 1, 1), RangeError);
-console.log("review arithmetic: 8 checks passed");
+// A frame divided by the media rate and multiplied back can straddle
+// the integer by one representable Number. Keep true fractional ranges outward.
+const samplePlan = {
+  rate: 48000, frames: 1000, sources: [{ id: "field", rate: 48000 }],
+  clips: [{ source: "field", sourceStart: 0, sourceEnd: 1000, at: 0, frames: 1000 }],
+};
+assert.deepEqual(sourceIntervals(samplePlan, 27 / 48000, 55 / 48000), [
+  { source: "field", rate: 48000, start: 27, end: 55 },
+]);
+assert.deepEqual(sourceIntervals(samplePlan, 0, 7 / 48000), [
+  { source: "field", rate: 48000, start: 0, end: 7 },
+]);
+assert.deepEqual(sourceIntervals(samplePlan, 27.25 / 48000, 55.25 / 48000), [
+  { source: "field", rate: 48000, start: 27, end: 56 },
+]);
+console.log("review arithmetic: 11 checks passed");
 
 require("node:fs").mkdirSync(require("node:path").join(__dirname, "../build"), {
   recursive: true,
 });
 require("node:fs").writeFileSync(
   require("node:path").join(__dirname, "../build/review-tests.json"),
-  JSON.stringify({ status: "passed", checks: 8 }) + "\n",
+  JSON.stringify({ status: "passed", checks: 11 }) + "\n",
 );
