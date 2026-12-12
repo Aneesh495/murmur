@@ -14,6 +14,15 @@ const MurmurCore = (() => {
     }
     return Math.max(0, Math.min(frames - 1, Math.round(seconds * rate)));
   }
+  function framePosition(seconds, rate) {
+    const position = seconds * rate;
+    const nearest = Math.round(position);
+    // Only snap the canonical seconds encoding of an integral frame.
+    // Genuine fractional positions still round outward when exporting.
+    return Number.isSafeInteger(nearest) && nearest / rate === seconds
+      ? nearest
+      : position;
+  }
   function sourceIntervals(plan, startSeconds, endSeconds) {
     if (
       !Number.isFinite(startSeconds) ||
@@ -23,8 +32,8 @@ const MurmurCore = (() => {
     ) {
       throw new RangeError("Invalid selection");
     }
-    const lo = Math.max(0, Math.floor(startSeconds * plan.rate));
-    const hi = Math.min(plan.frames, Math.ceil(endSeconds * plan.rate));
+    const lo = Math.max(0, Math.floor(framePosition(startSeconds, plan.rate)));
+    const hi = Math.min(plan.frames, Math.ceil(framePosition(endSeconds, plan.rate)));
     const intervals = [];
     for (const clip of plan.clips) {
       const start = Math.max(lo, clip.at),
