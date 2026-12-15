@@ -21,7 +21,10 @@ function openReview() {
       setAttribute() {},
       addEventListener(name, callback) { handlers.set(name, callback); },
       click() { handlers.get("click")?.(); },
-      getBoundingClientRect() { return { width: 320, height: 100 }; },
+      emit(name, event) { handlers.get(name)?.(event); },
+      setPointerCapture() {},
+      releasePointerCapture() {},
+      getBoundingClientRect() { return { left: 0, width: 320, height: 100 }; },
       getContext() {
         return {
           setTransform() {}, clearRect() {}, beginPath() {}, moveTo() {},
@@ -101,4 +104,31 @@ test("enabling loop starts at the selected range when the playhead is outside", 
   $("audio").currentTime = 0.75;
   $("loop").click();
   assert.equal($("audio").currentTime, 0.75);
+});
+
+test("a canceled waveform drag never replaces the committed patch range", () => {
+  const $ = openReview();
+  $("selection-start").value = "0";
+  $("selection-end").value = "0.5";
+  $("set-selection").click();
+  const wave = $("wave");
+  wave.emit("pointerdown", { pointerId: 7, clientX: 160, shiftKey: true });
+  wave.emit("pointermove", { pointerId: 7, clientX: 224 });
+  const during = $("selection").textContent;
+  wave.emit("pointercancel", { pointerId: 7 });
+  assert.equal($("selection").textContent, "00:00.000 / 00:00.500");
+  assert.equal(during, "00:00.000 / 00:00.500");
+  assert.equal($("selection-start").value, "0.000000");
+  assert.equal($("patch").disabled, false);
+});
+
+test("a completed waveform drag commits once using the final pointer position", () => {
+  const $ = openReview();
+  const wave = $("wave");
+  wave.emit("pointerdown", { pointerId: 7, clientX: 160, shiftKey: true });
+  wave.emit("pointermove", { pointerId: 7, clientX: 200 });
+  assert.equal($("patch").disabled, true);
+  wave.emit("pointerup", { pointerId: 7, clientX: 224 });
+  assert.equal($("selection").textContent, "00:01.000 / 00:01.400");
+  assert.equal($("patch").disabled, false);
 });
