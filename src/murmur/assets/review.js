@@ -149,9 +149,11 @@
         ch * c + 17,
       );
     });
-    if (selection) {
+    const visibleSelection = dragging?.preview ?? selection;
+    if (visibleSelection) {
       ctx.fillStyle = "#c4dec52b";
-      ctx.fillRect(x(selection[0]), 0, x(selection[1]) - x(selection[0]), h);
+      ctx.fillRect(x(visibleSelection[0]), 0,
+        x(visibleSelection[1]) - x(visibleSelection[0]), h);
     }
     const cursor = x(audio.currentTime || 0);
     ctx.strokeStyle = "#e9b786";
@@ -353,34 +355,41 @@
             viewLength(),
       ),
     );
+  const rangeAt = (start, end) => [Math.min(start, end), Math.max(start, end)];
   canvas.addEventListener("pointerdown", (e) => {
-    dragging = { time: timeAt(e), select: e.shiftKey };
+    if (dragging) return;
+    dragging = { id: e.pointerId, time: timeAt(e), select: e.shiftKey, preview: null };
     canvas.setPointerCapture(e.pointerId);
     if (!e.shiftKey) seek(dragging.time);
   });
   canvas.addEventListener("pointermove", (e) => {
-    if (dragging && dragging.select) {
-      const t = timeAt(e);
-      selection = [Math.min(t, dragging.time), Math.max(t, dragging.time)];
-      updateSelection();
+    if (dragging?.id === e.pointerId && dragging.select) {
+      dragging.preview = rangeAt(dragging.time, timeAt(e));
       draw();
     }
   });
   canvas.addEventListener("pointerup", (e) => {
-    if (
-      dragging &&
-      dragging.select &&
-      selection &&
-      selection[1] - selection[0] < 1 / plan.rate
-    )
-      selection = null;
+    if (dragging?.id !== e.pointerId) return;
+    if (dragging.select) {
+      const range = rangeAt(dragging.time, timeAt(e));
+      if (range[1] - range[0] >= 1 / plan.rate) {
+        selection = range;
+        $("selection-status").textContent =
+          "Selection ready. Download a source patch below.";
+      }
+    }
     dragging = null;
     updateSelection();
+    draw();
     canvas.releasePointerCapture(e.pointerId);
   });
-  canvas.addEventListener("pointercancel", () => {
+  const discardDrag = (e) => {
+    if (dragging?.id !== e.pointerId) return;
     dragging = null;
-  });
+    draw();
+  };
+  canvas.addEventListener("pointercancel", discardDrag);
+  canvas.addEventListener("lostpointercapture", discardDrag);
   document.addEventListener("keydown", (e) => {
     if (
       ["INPUT", "SELECT", "TEXTAREA"].includes(document.activeElement.tagName)

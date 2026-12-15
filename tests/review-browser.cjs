@@ -36,6 +36,31 @@ async function check() {
     assert.equal(await page.locator('#selection-end').inputValue(), '');
     assert.equal(await page.locator('#patch').isDisabled(), true);
     assert.equal(await page.locator('#selection-status').textContent(), '');
+    await page.locator('#selection-start').fill('0.1');
+    await page.locator('#selection-end').fill('0.5');
+    await page.locator('#set-selection').click();
+    const wave = page.locator('#wave');
+    await wave.scrollIntoViewIfNeeded();
+    const rect = await wave.boundingBox();
+    assert.ok(rect && rect.width > 0 && rect.height > 0);
+    await page.evaluate(() => {
+      const wave = document.querySelector('#wave');
+      wave.addEventListener('pointerdown', event => {
+        wave.dataset.testPointerId = String(event.pointerId);
+      }, {once: true});
+    });
+    await page.keyboard.down('Shift');
+    await page.mouse.move(rect.x + rect.width * 0.45, rect.y + rect.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(rect.x + rect.width * 0.75, rect.y + rect.height / 2, { steps: 5 });
+    assert.equal(await page.locator('#selection').textContent(), '00:00.100 / 00:00.500');
+    await wave.evaluate(element => element.dispatchEvent(new PointerEvent('pointercancel', {
+      pointerId: Number(element.dataset.testPointerId), bubbles: true,
+    })));
+    await page.mouse.up();
+    await page.keyboard.up('Shift');
+    assert.equal(await page.locator('#selection').textContent(), '00:00.100 / 00:00.500');
+    assert.equal(await page.locator('#patch').isEnabled(), true);
     assert.deepEqual(errors, []);
     console.log('Rendered review bundle rejects blank start and accepts explicit zero.');
   } finally {
