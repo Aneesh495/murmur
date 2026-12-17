@@ -25,6 +25,7 @@ compiled-test: build
 check: build test
 
 verify:
+	python3 tests/evidence_reports.py
 	python3 scripts/evidence.py begin
 	$(MAKE) check compiled-test
 	python3 tests/native_abi.py
