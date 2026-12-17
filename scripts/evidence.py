@@ -25,6 +25,16 @@ REPORTS = [
     "structure.json",
     "review-html.json",
 ]
+PASS_STATUS_REPORTS = {
+    "native-abi.json",
+    "identity.json",
+    "commands.json",
+    "review-tests.json",
+    "examples.json",
+    "interrupt.json",
+    "structure.json",
+    "review-html.json",
+}
 
 
 def source_manifest():
@@ -76,6 +86,10 @@ def main():
             content["failures"] != 0 or content["cases"] == 0
         ):
             raise SystemExit("Scheme suite did not pass")
+        if name in PASS_STATUS_REPORTS and (
+            not isinstance(content, dict) or content.get("status") != "passed"
+        ):
+            raise SystemExit(f"{name} did not report a pass")
         results[name] = {
             "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
             "result": content,
