@@ -132,3 +132,23 @@ test("a completed waveform drag commits once using the final pointer position", 
   assert.equal($("selection").textContent, "00:01.000 / 00:01.400");
   assert.equal($("patch").disabled, false);
 });
+
+test("reset during a waveform drag cannot recreate a patch selection", () => {
+  const $ = openReview();
+  const wave = $("wave");
+  const released = [];
+  wave.hasPointerCapture = (id) => id === 7;
+  wave.releasePointerCapture = (id) => released.push(id);
+  wave.emit("pointerdown", { pointerId: 7, clientX: 100, shiftKey: true });
+  wave.emit("pointermove", { pointerId: 7, clientX: 200 });
+  $("reset").click();
+  wave.emit("pointerup", { pointerId: 7, clientX: 220 });
+  assert.deepEqual(released, [7]);
+  assert.equal($("selection").textContent, "No selection");
+  assert.equal($("patch").disabled, true);
+
+  wave.emit("pointerdown", { pointerId: 8, clientX: 80, shiftKey: true });
+  wave.emit("pointerup", { pointerId: 8, clientX: 160 });
+  assert.equal($("selection").textContent, "00:00.500 / 00:01.000");
+  assert.equal($("patch").disabled, false);
+});
