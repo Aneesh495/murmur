@@ -337,6 +337,10 @@
     draw();
   });
   $("reset").addEventListener("click", () => {
+    const pointer = dragging?.id;
+    dragging = null;
+    if (pointer !== undefined && canvas.hasPointerCapture(pointer))
+      canvas.releasePointerCapture(pointer);
     zoom = 1;
     viewStart = 0;
     $("zoom").value = "1";
