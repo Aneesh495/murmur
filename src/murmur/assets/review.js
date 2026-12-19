@@ -361,7 +361,7 @@
     );
   const rangeAt = (start, end) => [Math.min(start, end), Math.max(start, end)];
   canvas.addEventListener("pointerdown", (e) => {
-    if (dragging) return;
+    if (e.button !== 0 || dragging) return;
     dragging = { id: e.pointerId, time: timeAt(e), select: e.shiftKey, preview: null };
     canvas.setPointerCapture(e.pointerId);
     if (!e.shiftKey) seek(dragging.time);
