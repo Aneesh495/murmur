@@ -112,7 +112,7 @@ test("a canceled waveform drag never replaces the committed patch range", () => 
   $("selection-end").value = "0.5";
   $("set-selection").click();
   const wave = $("wave");
-  wave.emit("pointerdown", { pointerId: 7, clientX: 160, shiftKey: true });
+  wave.emit("pointerdown", { pointerId: 7, button: 0, clientX: 160, shiftKey: true });
   wave.emit("pointermove", { pointerId: 7, clientX: 224 });
   const during = $("selection").textContent;
   wave.emit("pointercancel", { pointerId: 7 });
@@ -125,7 +125,7 @@ test("a canceled waveform drag never replaces the committed patch range", () => 
 test("a completed waveform drag commits once using the final pointer position", () => {
   const $ = openReview();
   const wave = $("wave");
-  wave.emit("pointerdown", { pointerId: 7, clientX: 160, shiftKey: true });
+  wave.emit("pointerdown", { pointerId: 7, button: 0, clientX: 160, shiftKey: true });
   wave.emit("pointermove", { pointerId: 7, clientX: 200 });
   assert.equal($("patch").disabled, true);
   wave.emit("pointerup", { pointerId: 7, clientX: 224 });
@@ -139,7 +139,7 @@ test("reset during a waveform drag cannot recreate a patch selection", () => {
   const released = [];
   wave.hasPointerCapture = (id) => id === 7;
   wave.releasePointerCapture = (id) => released.push(id);
-  wave.emit("pointerdown", { pointerId: 7, clientX: 100, shiftKey: true });
+  wave.emit("pointerdown", { pointerId: 7, button: 0, clientX: 100, shiftKey: true });
   wave.emit("pointermove", { pointerId: 7, clientX: 200 });
   $("reset").click();
   wave.emit("pointerup", { pointerId: 7, clientX: 220 });
@@ -147,8 +147,28 @@ test("reset during a waveform drag cannot recreate a patch selection", () => {
   assert.equal($("selection").textContent, "No selection");
   assert.equal($("patch").disabled, true);
 
-  wave.emit("pointerdown", { pointerId: 8, clientX: 80, shiftKey: true });
+  wave.emit("pointerdown", { pointerId: 8, button: 0, clientX: 80, shiftKey: true });
   wave.emit("pointerup", { pointerId: 8, clientX: 160 });
+  assert.equal($("selection").textContent, "00:00.500 / 00:01.000");
+  assert.equal($("patch").disabled, false);
+});
+
+test("secondary mouse presses do not seek or arm a patch range", () => {
+  const $ = openReview();
+  const wave = $("wave");
+  const captured = [];
+  wave.setPointerCapture = (id) => captured.push(id);
+  $("audio").currentTime = 0.25;
+  wave.emit("pointerdown", { pointerId: 7, button: 2, clientX: 160, shiftKey: false });
+  assert.equal($("audio").currentTime, 0.25);
+  wave.emit("pointerdown", { pointerId: 8, button: 1, clientX: 80, shiftKey: true });
+  wave.emit("pointerup", { pointerId: 8, button: 1, clientX: 160 });
+  assert.deepEqual(captured, []);
+  assert.equal($("patch").disabled, true);
+
+  wave.emit("pointerdown", { pointerId: 9, button: 0, clientX: 80, shiftKey: true });
+  wave.emit("pointerup", { pointerId: 9, button: 0, clientX: 160 });
+  assert.deepEqual(captured, [9]);
   assert.equal($("selection").textContent, "00:00.500 / 00:01.000");
   assert.equal($("patch").disabled, false);
 });
