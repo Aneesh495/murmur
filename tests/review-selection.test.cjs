@@ -172,3 +172,21 @@ test("secondary mouse presses do not seek or arm a patch range", () => {
   assert.equal($("selection").textContent, "00:00.500 / 00:01.000");
   assert.equal($("patch").disabled, false);
 });
+
+test("changing a selection moves an active loop back into its new range", () => {
+  const $ = openReview();
+  $("selection-start").value = "0";
+  $("selection-end").value = "0.5";
+  $("set-selection").click();
+  $("loop").click();
+  $("audio").currentTime = 0.25;
+  $("selection-start").value = "1";
+  $("selection-end").value = "1.5";
+  $("set-selection").click();
+  assert.equal($("audio").currentTime, 1);
+  $("audio").currentTime = 1.25;
+  $("selection-start").value = "1.1";
+  $("selection-end").value = "1.4";
+  $("set-selection").click();
+  assert.equal($("audio").currentTime, 1.25);
+});
