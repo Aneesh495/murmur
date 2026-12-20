@@ -450,6 +450,12 @@
     $("play-state").textContent = "PAUSED";
     update();
   });
+  // The media can end before the next animation frame can wrap the loop.
+  audio.addEventListener("ended", async () => {
+    if (!looping || !selection || !audio.ended || !audio.paused) return;
+    seek(selection[0]);
+    await toggle();
+  });
   audio.addEventListener("seeked", update);
   audio.addEventListener("error", () =>
     error(

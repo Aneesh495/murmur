@@ -15,13 +15,14 @@ function openReview() {
       textContent: "",
       style: {},
       paused: true,
+      ended: false,
       get valueAsNumber() { return this.value === "" ? NaN : Number(this.value); },
       append() {},
       replaceChildren() {},
       setAttribute() {},
       addEventListener(name, callback) { handlers.set(name, callback); },
       click() { handlers.get("click")?.(); },
-      emit(name, event) { handlers.get(name)?.(event); },
+      emit(name, event) { return handlers.get(name)?.(event); },
       setPointerCapture() {},
       releasePointerCapture() {},
       getBoundingClientRect() { return { left: 0, width: 320, height: 100 }; },
@@ -189,4 +190,44 @@ test("changing a selection moves an active loop back into its new range", () => 
   $("selection-end").value = "1.4";
   $("set-selection").click();
   assert.equal($("audio").currentTime, 1.25);
+});
+
+
+test("the native end event restarts an active selection that reaches the end", async () => {
+  const $ = openReview();
+  const audio = $("audio");
+  const restarted = [];
+  audio.play = async () => { restarted.push(audio.currentTime); };
+  $("selection-start").value = "1.5";
+  $("selection-end").value = "2";
+  $("set-selection").click();
+  $("loop").click();
+  audio.currentTime = 2;
+  audio.ended = true;
+  await audio.emit("ended");
+  assert.deepEqual(restarted, [1.5]);
+});
+
+test("native end leaves playback stopped without an active loop", async () => {
+  const $ = openReview();
+  const audio = $("audio");
+  audio.play = async () => assert.fail("playback was restarted");
+  audio.currentTime = 2;
+  audio.ended = true;
+  await audio.emit("ended");
+  assert.equal(audio.currentTime, 2);
+});
+
+test("a queued end event does not restart a recording that was already re-seeked", async () => {
+  const $ = openReview();
+  const audio = $("audio");
+  audio.play = async () => assert.fail("stale end event restarted playback");
+  $("selection-start").value = "1.5";
+  $("selection-end").value = "2";
+  $("set-selection").click();
+  $("loop").click();
+  audio.currentTime = 1.75;
+  audio.ended = false;
+  await audio.emit("ended");
+  assert.equal(audio.currentTime, 1.75);
 });
