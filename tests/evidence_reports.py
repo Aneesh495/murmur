@@ -49,6 +49,17 @@ class AcceptanceEvidenceTests(unittest.TestCase):
             self.run_stage("finish")
         self.assertFalse((self.build / "verification.json").exists())
 
+    def test_invalid_scheme_test_counts_never_receive_passing_receipt(self):
+        for cases, failures in ((-1, 0), (True, 0), (2.5, 0), (2, False), (2, 0.0)):
+            with self.subTest(cases=cases, failures=failures):
+                self.write_report("scheme-tests.json", {"cases": cases, "failures": failures})
+                with self.assertRaisesRegex(SystemExit, "Scheme suite did not pass"):
+                    self.run_stage("finish")
+                self.assertFalse((self.build / "verification.json").exists())
+        self.write_report("scheme-tests.json", {"cases": 2, "failures": 0})
+        self.run_stage("finish")
+        self.assertTrue((self.build / "verification.json").exists())
+
     def test_valid_reports_without_uniform_status_field_are_preserved(self):
         self.run_stage("finish")
         receipt = json.loads((self.build / "verification.json").read_text())
