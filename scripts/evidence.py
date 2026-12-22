@@ -83,7 +83,9 @@ def main():
         path = BUILD / name
         content = json.loads(path.read_text())
         if name in ("scheme-tests.json", "scheme-compiled-tests.json") and (
-            content["failures"] != 0 or content["cases"] == 0
+            not isinstance(content, dict)
+            or type(content.get("failures")) is not int or content["failures"] != 0
+            or type(content.get("cases")) is not int or content["cases"] <= 0
         ):
             raise SystemExit("Scheme suite did not pass")
         if name in PASS_STATUS_REPORTS and (
