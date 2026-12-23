@@ -119,7 +119,7 @@ test("a canceled waveform drag never replaces the committed patch range", () => 
   wave.emit("pointercancel", { pointerId: 7 });
   assert.equal($("selection").textContent, "00:00.000 / 00:00.500");
   assert.equal(during, "00:00.000 / 00:00.500");
-  assert.equal($("selection-start").value, "0.000000");
+  assert.equal($("selection-start").valueAsNumber, 0);
   assert.equal($("patch").disabled, false);
 });
 
@@ -230,4 +230,18 @@ test("a queued end event does not restart a recording that was already re-seeked
   audio.ended = false;
   await audio.emit("ended");
   assert.equal(audio.currentTime, 1.75);
+});
+
+test("selection inputs preserve precise endpoints on repeated Set selection", () => {
+  const $ = openReview();
+  const start = 0.50000049, end = 0.70000049;
+  $("selection-start").value = String(start);
+  $("selection-end").value = String(end);
+  $("set-selection").click();
+  assert.equal($("selection-start").valueAsNumber, start);
+  assert.equal($("selection-end").valueAsNumber, end);
+  $("set-selection").click();
+  assert.equal($("selection-start").valueAsNumber, start);
+  assert.equal($("selection-end").valueAsNumber, end);
+  assert.equal($("patch").disabled, false);
 });

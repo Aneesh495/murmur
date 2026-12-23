@@ -74,8 +74,8 @@
       : "No selection";
     $("patch").disabled = selectionClips().length === 0;
     if (selection) {
-      $("selection-start").value = selection[0].toFixed(6);
-      $("selection-end").value = selection[1].toFixed(6);
+      $("selection-start").value = String(selection[0]);
+      $("selection-end").value = String(selection[1]);
       if (
         looping &&
         (audio.currentTime < selection[0] || audio.currentTime >= selection[1])
