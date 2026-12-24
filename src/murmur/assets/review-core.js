@@ -77,6 +77,6 @@ const MurmurCore = (() => {
     }
     return merged;
   }
-  return { frameAt, sourceIntervals };
+  return { frameAt, framePosition, sourceIntervals };
 })();
 if (typeof module !== "undefined") module.exports = MurmurCore;

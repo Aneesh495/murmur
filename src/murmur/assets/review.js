@@ -56,7 +56,7 @@
       !Number.isFinite(end) ||
       start < 0 ||
       end > duration ||
-      end - start < 1 / plan.rate
+      MurmurCore.framePosition(end, plan.rate) - MurmurCore.framePosition(start, plan.rate) < 1
     ) {
       $("selection-status").textContent =
         "Enter a positive range within the recording.";
@@ -382,7 +382,7 @@
     if (dragging?.id !== e.pointerId) return;
     if (dragging.select) {
       const range = rangeAt(dragging.time, timeAt(e));
-      if (range[1] - range[0] >= 1 / plan.rate) {
+      if (MurmurCore.framePosition(range[1], plan.rate) - MurmurCore.framePosition(range[0], plan.rate) >= 1) {
         selection = range;
         $("selection-status").textContent =
           "Selection ready. Download a source patch below.";
