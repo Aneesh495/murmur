@@ -245,3 +245,15 @@ test("selection inputs preserve precise endpoints on repeated Set selection", ()
   assert.equal($("selection-end").valueAsNumber, end);
   assert.equal($("patch").disabled, false);
 });
+
+test("a single sample selection at exact frame times is accepted", () => {
+  const $ = openReview();
+  $("selection-start").value = String(8 / 1000);
+  $("selection-end").value = String(9 / 1000);
+  $("set-selection").click();
+  assert.equal($("selection").textContent, "00:00.008 / 00:00.009");
+  assert.equal($("patch").disabled, false);
+  $("selection-end").value = String(8.99 / 1000);
+  $("set-selection").click();
+  assert.match($("selection-status").textContent, /Enter a positive range/);
+});
