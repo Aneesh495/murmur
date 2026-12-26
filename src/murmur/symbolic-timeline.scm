@@ -6,7 +6,8 @@
   #:use-module (srfi srfi-9)
   #:export (make-timeline timeline? timeline-length timeline-runs
             timeline-point timeline-compose
-            timeline-preimages timeline-source-profile))
+            timeline-preimages timeline-source-profile
+            timeline-compose-certificate verify-compose-certificate))
 
 (define max-runs 100000)
 (define (coord? x)
@@ -136,3 +137,86 @@
                       (group (cdr remaining) (+ delta (cdar remaining)))
                       (sweep remaining at (+ depth delta)
                              (extend rev previous at depth))))))))))
+
+;; A detached composition certificate is (symbolic-compose-v1 runs rows).
+;; Each row is (window-index output-start output-end input-start input-end
+;;              label source-start source-end). Nonempty windows are split
+;; maximally at the original run boundaries, not at arbitrary positions.
+(define (timeline-compose-certificate t windows)
+  (let ((claimed (timeline-runs (timeline-compose t windows))))
+    (let outer ((todo windows) (wi 0) (output 0) (rev '()) (n 0))
+      (if (null? todo)
+          (list 'symbolic-compose-v1 claimed (reverse rev))
+          (let inner ((pos (caar todo)) (end (cadar todo))
+                      (output output) (rev rev) (n n))
+            (if (= pos end)
+                (outer (cdr todo) (+ wi 1) output rev n)
+                (let* ((e (entry-at t pos))
+                       (stop (min end (entry-end e)))
+                       (next (+ output (- stop pos)))
+                       (source (+ (caddr e) (- pos (car e)))))
+                  (ensure (< n max-runs) 'timeline "certificate exceeds run budget")
+                  (inner stop end next
+                         (cons (list wi output next pos stop (cadr e)
+                                     source (+ source (- stop pos))) rev)
+                         (+ n 1)))))))))
+
+(define max-verification-work 2000000)
+
+;; Independent bounded verifier: rebuild a linear table from original runs.
+;; It never calls entry-at, timeline-compose, or the certificate producer.
+;; The conservative work cap bounds linear original-run scans; exhaustion
+;; returns UNKNOWN, never INVALID or a partial positive assertion.
+(define* (verify-compose-certificate t windows certificate
+                                     #:optional (budget max-verification-work))
+  (catch 'murmur
+    (lambda ()
+      (ensure (and (timeline? t) (list? windows) (<= (length windows) max-runs)
+                   (exact-integer? budget) (<= 0 budget max-verification-work)
+                   (list? certificate) (= (length certificate) 3)
+                   (eq? (car certificate) 'symbolic-compose-v1)
+                   (list? (cadr certificate)) (list? (caddr certificate))
+                   (<= (length (cadr certificate)) max-runs)
+                   (<= (length (caddr certificate)) max-runs))
+              'timeline "invalid certificate envelope")
+      (for-each
+       (lambda (w)
+         (ensure (and (list? w) (= (length w) 2)
+                      (coord? (car w)) (coord? (cadr w))
+                      (<= (car w) (cadr w) (timeline-length t)))
+                 'timeline "invalid certificate window"))
+       windows)
+      (let* ((raw (timeline-runs t)) (claimed (cadr certificate))
+             (rows (caddr certificate))
+             (linear
+              (let loop ((todo raw) (at 0) (rev '()))
+                (if (null? todo) (reverse rev)
+                    (let* ((r (car todo)) (end (+ at (- (caddr r) (cadr r)))))
+                      (loop (cdr todo) end
+                            (cons (list at end (car r) (cadr r)) rev)))))))
+        (if (> (* (length raw) (length rows)) budget)
+            'unknown
+            (let outer ((todo windows) (wi 0) (output 0) (remaining rows) (pieces '()))
+              (if (null? todo)
+                  (if (and (null? remaining)
+                           (equal? claimed (timeline-runs (make-timeline (reverse pieces)))))
+                      'valid 'invalid)
+                  (let inner ((pos (caar todo)) (end (cadar todo)) (output output)
+                              (remaining remaining) (pieces pieces))
+                    (if (= pos end)
+                        (outer (cdr todo) (+ wi 1) output remaining pieces)
+                        (let ((e (find (lambda (entry)
+                                         (and (<= (car entry) pos) (< pos (cadr entry))))
+                                       linear)))
+                          (if (or (not e) (null? remaining)) 'invalid
+                              (let* ((stop (min end (cadr e)))
+                                     (next (+ output (- stop pos)))
+                                     (source (+ (cadddr e) (- pos (car e))))
+                                     (expected (list wi output next pos stop (caddr e)
+                                                     source (+ source (- stop pos)))))
+                                (if (not (equal? expected (car remaining))) 'invalid
+                                    (inner stop end next (cdr remaining)
+                                           (cons (list (caddr e) source
+                                                       (+ source (- stop pos)))
+                                                 pieces)))))))))))))
+    (lambda args 'invalid)))

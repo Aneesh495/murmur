@@ -7,3 +7,21 @@ This is a standalone educational mathematical model of ordered labelled interval
 Example: the abstract runs `((a 0 3) (b 10 12) (a 1 3))` composed with windows `((4 7) (0 1) (1 4))` produce `((b 11 12) (a 1 3) (a 0 3) (b 10 11))`. Repeating a source label does not imply merging noncontiguous source coordinates. Neither this model nor its proofs claims to represent actual signal processing, content, or edited media.
 
 Acceptance: independent small integer token expansion, every ordered pair of valid windows on six abstract inputs, exact fractional boundary and large-coordinate examples, canonical output and invalid-input controls. Inverse queries preserve every preimage in ascending output order. The exact source multiplicity sweep returns a canonical partition of a requested interval, including zero-depth gaps. For integer controls its depth equals the number of independently enumerated token preimages; summing depth times interval length conserves total represented source measure. Labels are mathematical tokens only. Future milestones: composition laws and detached certificates, native offline interface and reproducible educational package.
+
+## Detached composition certificate
+
+The certificate is a versioned symbolic datum containing the canonical output
+runs and exact maximal intersection rows. Each row records the window index,
+output start/end, input start/end in the prior timeline, original symbolic
+label and source start/end. It represents all nonempty windows in their
+declared order, including copies and reordered slices.
+
+The independent verifier reconstructs a linear table from the original
+canonical runs. It does not use the producer, binary search or composition.
+It checks exact complete coverage of every window, maximal boundaries,
+rational shift, output continuity, no extra rows and canonical output runs.
+The bounded linear-scan work envelope returns `unknown` before verification
+if the conservative work estimate exceeds the budget. Malformed or forged
+certificates are `invalid`; only a fully verified certificate is `valid`.
+Native tests include 1,776 ordered pairs, direct independent token
+materialization, fractional coordinates and deliberately altered rows.

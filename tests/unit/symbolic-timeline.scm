@@ -126,3 +126,57 @@
     (check-equal '(1/4 1/2) (timeline-preimages t 'x 1/4))
     (check-equal '((0 1/4 1) (1/4 1/2 2) (1/2 1 1) (1 5/4 0))
                  (timeline-source-profile t 'x 0 5/4))))
+
+(test "detached exact certificate rejects missing reordered or forged rows"
+  (let* ((t (make-timeline '((a 0 2) (b 3 5) (a 1 3))))
+         (ws '((1 5) (0 2) (3 3)))
+         (cert (timeline-compose-certificate t ws))
+         (claimed (cadr cert))
+         (rows (caddr cert)))
+    (check-equal 'valid (verify-compose-certificate t ws cert))
+    (check-equal claimed (timeline-runs (timeline-compose t ws)))
+    (check-equal 'unknown (verify-compose-certificate t ws cert 0))
+    (check-equal 'invalid (verify-compose-certificate t ws (list 'bad claimed rows)))
+    (check-equal 'invalid (verify-compose-certificate t ws (list 'symbolic-compose-v1 claimed (cdr rows))))
+    (check-equal 'invalid (verify-compose-certificate t ws (list 'symbolic-compose-v1 claimed (reverse rows))))
+    (check-equal 'invalid (verify-compose-certificate t ws
+                           (list 'symbolic-compose-v1 claimed (append rows (list (car rows))))))
+    (check-equal 'invalid (verify-compose-certificate t ws
+                           (list 'symbolic-compose-v1 claimed
+                                 (cons (cons 99 (cdar rows)) (cdr rows)))))
+    (check-equal 'invalid (verify-compose-certificate t ws
+                           (list 'symbolic-compose-v1 '((a 0 1)) rows)))
+    (check-equal 'invalid (verify-compose-certificate t '((0 2)) cert))
+    (check-equal 'invalid (verify-compose-certificate
+                           (make-timeline '((a 0 2) (z 3 5) (a 1 3))) ws cert))
+    (check-equal 'invalid (verify-compose-certificate t '((1 99)) cert))
+    (check-equal 'invalid (verify-compose-certificate t ws '()))
+    (check-equal 'valid (verify-compose-certificate t '()
+                         (timeline-compose-certificate t '()) 0))))
+
+(test "detached certificates agree with independent finite token materialization"
+  (for-each
+   (lambda (raw)
+     (let* ((xs (tokens raw)) (t (make-timeline raw)) (ws (windows (length xs))))
+       (for-each
+        (lambda (a)
+          (for-each
+           (lambda (b)
+             (let* ((windows (list a b))
+                    (cert (timeline-compose-certificate t windows))
+                    (expected (append (cut xs a) (cut xs b))))
+               (check-equal 'valid (verify-compose-certificate t windows cert))
+               (check-equal expected (tokens (cadr cert)))))
+           ws))
+        ws)))
+   '(() ((a 0 3)) ((a 1 3) (a 3 5)) ((a 0 3) (b 4 6))
+     ((a 0 2) (a 0 2)) ((a 1 3) (b 0 2) (a 1 3)))))
+
+(test "fractional detached certificate covers exact source shifts"
+  (let* ((t (make-timeline '((r 1/7 4/7) (s 1 3/2))))
+         (ws '((1/7 2/3) (0 1/7)))
+         (cert (timeline-compose-certificate t ws)))
+    (check-equal 'valid (verify-compose-certificate t ws cert))
+    (check-equal (timeline-runs (timeline-compose t ws)) (cadr cert))
+    (check-equal 'invalid (verify-compose-certificate t ws
+                           (list 'symbolic-compose-v1 (cadr cert) (list '(0 . 1)))))))
