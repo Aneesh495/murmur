@@ -37,3 +37,18 @@ the same canonical result as composing both stages. The documented bound
 is per-stage run/window count; no claim about actual media processing is
 involved. Native controls compare both algebraic orders against direct
 independent finite token slicing, including empty and invalid stages.
+
+## Native mathematical command interface
+
+From a clean checkout, run with Guile 3:
+`guile --no-auto-compile -L src scripts/symbolic-study.scm --help`.
+The standalone command accepts only canonical rational numeric tokens and
+restricted abstract labels. Its `compose`, `verify`, `flatten`, `inverse`
+and `profile` modes operate entirely on literal symbolic interval fixtures.
+The composition output contains one status line, canonical run tokens
+and detached maximal-row tokens; feed the same fixture and token groups to
+`verify` to independently replay. No input text is evaluated as Scheme code,
+and no source paths, audio or recordings are accepted. Invalid and bounded
+unknown evidence return nonzero distinct status. Independent subprocess
+acceptance covers fractional, duplicated, reordered, missing and malformed
+evidence.
