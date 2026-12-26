@@ -38,6 +38,20 @@ jobs:
           npm install --prefix "$RUNNER_TEMP/murmur-browser" --no-save --package-lock=false playwright@1.65.2
           "$RUNNER_TEMP/murmur-browser/node_modules/.bin/playwright" install chromium
           PLAYWRIGHT_ROOT="$RUNNER_TEMP/murmur-browser" node tests/review-browser.cjs
+      - name: Reproduce and verify standalone symbolic mathematical source package
+        if: runner.os == 'Linux'
+        run: |
+          python3 scripts/package_symbolic_study.py pack "$RUNNER_TEMP/murmur-symbolic-study.tar.gz"
+          python3 scripts/package_symbolic_study.py pack "$RUNNER_TEMP/murmur-symbolic-study-repeat.tar.gz"
+          cmp "$RUNNER_TEMP/murmur-symbolic-study.tar.gz" "$RUNNER_TEMP/murmur-symbolic-study-repeat.tar.gz"
+          python3 scripts/package_symbolic_study.py verify "$RUNNER_TEMP/murmur-symbolic-study.tar.gz"
+      - name: Preserve verified standalone symbolic mathematical source package
+        if: runner.os == 'Linux'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: murmur-symbolic-study-source
+          path: ${{ runner.temp }}/murmur-symbolic-study.tar.gz
+          if-no-files-found: error
       - name: Preserve raw check results
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
