@@ -1,0 +1,76 @@
+(use-modules (test) (murmur symbolic-timeline) (srfi srfi-1))
+
+(test "canonical rational interval maps and half-open points"
+  (let ((t (make-timeline '((a 2 3) (a 3 9/2) (b 1/2 5/2) (a 2 3)))))
+    (check-equal 11/2 (timeline-length t))
+    (check-equal '((a 2 9/2) (b 1/2 5/2) (a 2 3)) (timeline-runs t))
+    (check-equal '(a 17/4) (timeline-point t 9/4))
+    (check-equal '(b 1/2) (timeline-point t 5/2))
+    (check-equal '(a 2) (timeline-point t 9/2))
+    (check-error 'timeline (lambda () (timeline-point t 11/2)))
+    (check-error 'timeline (lambda () (timeline-point t 1.0)))
+    (check-error 'timeline (lambda () (timeline-point t -1)))
+    (check-equal '() (timeline-runs (make-timeline '())))
+    (check-error 'timeline (lambda () (make-timeline '((a 2 2)))))
+    (check-error 'timeline (lambda () (make-timeline '((a 3 2)))))
+    (check-error 'timeline (lambda () (make-timeline '((a 0 1.0)))))
+    (check-error 'timeline (lambda () (make-timeline '((1 0 1)))))
+    (check-error 'timeline (lambda () (timeline-compose t '((0 1) (2 6)))))))
+
+(test "composition preserves label order and duplicate source positions"
+  (let* ((t (make-timeline '((a 0 3) (b 10 12) (a 1 3))))
+         (u (timeline-compose t '((4 7) (0 1) (1 4) (2 2)))))
+    (check-equal '((b 11 12) (a 1 3) (a 0 3) (b 10 11))
+                 (timeline-runs u))
+    (check-equal 7 (timeline-length u))
+    (check-equal '(b 11) (timeline-point u 0))
+    (check-equal '(a 1) (timeline-point u 1))
+    (check-equal '(a 0) (timeline-point u 3))
+    (check-equal '(b 10) (timeline-point u 6))
+    (check-equal '() (timeline-runs (timeline-compose t '((7 7)))))
+    (check-equal (timeline-runs t)
+                 (timeline-runs (timeline-compose t '((0 7)))))))
+
+;; Independent finite oracle expands small integer-labelled source positions.
+;; It does not call point lookup, normalization or composition.
+(define (tokens runs)
+  (append-map
+   (lambda (r) (map (lambda (i) (list (car r) i))
+                    (iota (- (caddr r) (cadr r)) (cadr r))))
+   runs))
+(define (cut xs w)
+  (take (drop xs (car w)) (- (cadr w) (car w))))
+(define (windows n)
+  (append-map (lambda (a) (map (lambda (b) (list a b)) (iota (+ 1 (- n a)) a)))
+              (iota (+ n 1))))
+(define (materialize t)
+  (map (lambda (i) (timeline-point t i)) (iota (timeline-length t))))
+
+(test "ordered pair window composition matches finite token oracle"
+  (for-each
+   (lambda (raw)
+     (let* ((xs (tokens raw)) (t (make-timeline raw)) (ws (windows (length xs))))
+       (check-equal xs (materialize t))
+       (for-each
+        (lambda (a)
+          (for-each
+           (lambda (b)
+             (let* ((got (timeline-compose t (list a b)))
+                    (expected (append (cut xs a) (cut xs b))))
+               (check-equal expected (materialize got))
+               (check-equal expected (tokens (timeline-runs got)))
+               (check-equal (length expected) (timeline-length got))))
+           ws))
+        ws)))
+   '(() ((a 0 3)) ((a 1 3) (a 3 5))
+     ((a 0 3) (b 4 6)) ((a 0 2) (a 0 2)) ((a 1 3) (b 0 2) (a 1 3)))))
+
+(test "composition handles rational and huge coordinates without expansion"
+  (let* ((n (expt 10 20))
+         (t (make-timeline (list (list 'x n (+ n 1/3))
+                                 (list 'y 3/7 (+ 3/7 2/3)))))
+         (u (timeline-compose t '((1/6 1/2) (3/4 1)))))
+    (check-equal 7/12 (timeline-length u))
+    (check-equal (list 'x (+ n 1/6)) (timeline-point u 0))
+    (check-equal '(y 3/7) (timeline-point u 1/6))
+    (check-equal (list 'y (+ 3/7 5/12)) (timeline-point u 1/3))))

@@ -25,6 +25,8 @@ jobs:
       - name: Install Guile on macOS
         if: runner.os == 'macOS'
         run: brew install guile
+      - name: Verify standalone symbolic timeline algebra
+        run: MURMUR_TEST_REPORT="$RUNNER_TEMP/symbolic-timeline.json" GUILE_AUTO_COMPILE=0 guile --no-auto-compile -L src -L tests -c '(use-modules (test)) (primitive-load "tests/unit/symbolic-timeline.scm") (finish-tests)'
       - name: Verify source, algorithms, and whole commands
         run: make verify
       - name: Check the rendered synthetic review bundle in Chromium
