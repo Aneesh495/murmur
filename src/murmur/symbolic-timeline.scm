@@ -5,7 +5,8 @@
   #:use-module (srfi srfi-1)
   #:use-module (srfi srfi-9)
   #:export (make-timeline timeline? timeline-length timeline-runs
-            timeline-point timeline-compose))
+            timeline-point timeline-compose
+            timeline-preimages timeline-source-profile))
 
 (define max-runs 100000)
 (define (coord? x)
@@ -89,3 +90,49 @@
                      (piece (list (cadr e) source (+ source (- stop pos)))))
                 (ensure (< n max-runs) 'timeline "composition exceeds run budget")
                 (inner stop end (cons piece rev) (+ n 1))))))))
+
+;; Every matching output point, ascending. Repeated occurrences are retained.
+(define (timeline-preimages t label point)
+  (ensure (and (timeline? t) (symbol? label) (coord? point))
+          'timeline "invalid inverse source coordinate")
+  (filter-map
+   (lambda (e)
+     (and (eq? label (cadr e)) (<= (caddr e) point)
+          (< point (cadddr e))
+          (+ (car e) (- point (caddr e)))))
+   (vector->list (timeline-entries t))))
+
+;; Exact source multiplicity partition over [lo, hi), including uncovered gaps.
+;; The sweep processes grouped endpoint deltas, not individual positions.
+;; Touching or overlapping runs can change multiplicity but not output order.
+(define (timeline-source-profile t label lo hi)
+  (ensure (and (timeline? t) (symbol? label) (coord? lo) (coord? hi)
+               (<= lo hi))
+          'timeline "invalid profile query")
+  (if (= lo hi) '()
+      (let* ((events
+              (fold (lambda (e out)
+                      (if (eq? label (cadr e))
+                          (let ((a (max lo (caddr e)))
+                                (b (min hi (cadddr e))))
+                            (if (< a b)
+                                (cons (cons a 1) (cons (cons b -1) out))
+                                out))
+                          out))
+                    (list (cons lo 0) (cons hi 0))
+                    (vector->list (timeline-entries t))))
+             (ordered (sort events (lambda (a b) (< (car a) (car b))))))
+        (define (extend rev a b depth)
+          (cond ((= a b) rev)
+                ((and (pair? rev) (= (caddar rev) depth))
+                 (cons (list (caar rev) b depth) (cdr rev)))
+                (else (cons (list a b depth) rev))))
+        (let sweep ((rest ordered) (previous lo) (depth 0) (rev '()))
+          (if (null? rest)
+              (reverse rev)
+              (let ((at (caar rest)))
+                (let group ((remaining rest) (delta 0))
+                  (if (and (pair? remaining) (= (caar remaining) at))
+                      (group (cdr remaining) (+ delta (cdar remaining)))
+                      (sweep remaining at (+ depth delta)
+                             (extend rev previous at depth))))))))))
