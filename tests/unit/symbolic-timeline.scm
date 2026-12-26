@@ -74,3 +74,55 @@
     (check-equal (list 'x (+ n 1/6)) (timeline-point u 0))
     (check-equal '(y 3/7) (timeline-point u 1/6))
     (check-equal (list 'y (+ 3/7 5/12)) (timeline-point u 1/3))))
+
+(test "inverse positions and source multiplicity retain repeated intervals"
+  (let ((t (make-timeline '((a 0 3) (b 1 3) (a 1 4) (a 5 6)))))
+    (check-equal '(1 5) (timeline-preimages t 'a 1))
+    (check-equal '(7) (timeline-preimages t 'a 3))
+    (check-equal '() (timeline-preimages t 'a 4))
+    (check-equal '(3) (timeline-preimages t 'b 1))
+    (check-equal '((0 1 1) (1 3 2) (3 4 1) (4 5 0) (5 6 1) (6 7 0))
+                 (timeline-source-profile t 'a 0 7))
+    (check-equal '((0 7 0)) (timeline-source-profile t 'absent 0 7))
+    (check-equal '() (timeline-source-profile t 'a 4 4))
+    (check-error 'timeline (lambda () (timeline-source-profile t 'a 4 3)))
+    (check-error 'timeline (lambda () (timeline-preimages t 'a 1.0)))))
+
+(define (profile-at profile p)
+  (caddr (find (lambda (row) (<= (car row) p (- (cadr row) 1))) profile)))
+(define (oracle-inverse xs label p)
+  (filter-map (lambda (i) (and (equal? (list-ref xs i) (list label p)) i))
+              (iota (length xs))))
+
+(test "source partition and inverse agree with independent finite tokens"
+  (for-each
+   (lambda (raw)
+     (let* ((t (make-timeline raw)) (xs (tokens raw)) (ws (windows (length xs))))
+       (for-each
+        (lambda (w)
+          (let* ((u (timeline-compose t (list w w)))
+                 (expanded (append (cut xs w) (cut xs w))))
+            (for-each
+             (lambda (label)
+               (let ((profile (timeline-source-profile u label 0 7)))
+                 (for-each
+                  (lambda (p)
+                    (let ((wanted (oracle-inverse expanded label p)))
+                      (check-equal wanted (timeline-preimages u label p))
+                      (check-equal (length wanted) (profile-at profile p))))
+                  (iota 7))
+                 (check-equal
+                  (count (lambda (item) (eq? (car item) label)) expanded)
+                  (fold (lambda (row total)
+                          (+ total (* (- (cadr row) (car row)) (caddr row))))
+                        0 profile))))
+             '(a b z))))
+        ws)))
+   '(() ((a 0 3)) ((a 1 3) (a 3 5)) ((a 0 3) (b 4 6))
+     ((a 0 2) (a 0 2)) ((a 1 3) (b 0 2) (a 1 3)))))
+
+(test "fractional multiplicity and endpoint cancellation remain exact"
+  (let ((t (make-timeline '((x 0 1/2) (x 1/4 3/4) (x 3/4 1)))))
+    (check-equal '(1/4 1/2) (timeline-preimages t 'x 1/4))
+    (check-equal '((0 1/4 1) (1/4 1/2 2) (1/2 1 1) (1 5/4 0))
+                 (timeline-source-profile t 'x 0 5/4))))
