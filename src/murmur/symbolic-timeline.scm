@@ -7,7 +7,8 @@
   #:export (make-timeline timeline? timeline-length timeline-runs
             timeline-point timeline-compose
             timeline-preimages timeline-source-profile
-            timeline-compose-certificate verify-compose-certificate))
+            timeline-compose-certificate verify-compose-certificate
+            timeline-flatten-windows))
 
 (define max-runs 100000)
 (define (coord? x)
@@ -220,3 +221,25 @@
                                                        (+ source (- stop pos)))
                                                  pieces)))))))))))))
     (lambda args 'invalid)))
+
+;; Flatten a two-stage window program to direct windows in the first domain.
+;; The representation uses one abstract label for coordinate provenance.
+;; This is exact interval algebra; no actual positions are materialized.
+(define (timeline-flatten-windows domain-end first second)
+  (ensure (and (coord? domain-end) (list? first) (<= (length first) max-runs))
+          'timeline "invalid flatten domain")
+  (for-each
+   (lambda (w)
+     (ensure (and (list? w) (= (length w) 2)
+                  (coord? (car w)) (coord? (cadr w))
+                  (<= (car w) (cadr w) domain-end))
+             'timeline "invalid first-stage window"))
+   first)
+  (let* ((map-to-first
+          (make-timeline
+           (filter-map (lambda (w)
+                         (and (< (car w) (cadr w))
+                              (list 'original (car w) (cadr w))))
+                       first)))
+         (flattened (timeline-compose map-to-first second)))
+    (map cdr (timeline-runs flattened))))

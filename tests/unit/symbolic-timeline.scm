@@ -180,3 +180,48 @@
     (check-equal (timeline-runs (timeline-compose t ws)) (cadr cert))
     (check-equal 'invalid (verify-compose-certificate t ws
                            (list 'symbolic-compose-v1 (cadr cert) (list '(0 . 1)))))))
+
+(test "two-stage symbolic windows flatten to exact direct composition"
+  (let* ((t (make-timeline '((a 0 4) (b 2 5) (a 1 4))))
+         (first '((4 9) (0 3) (9 10) (10 10)))
+         (second '((1 6) (0 2) (8 9)))
+         (flat (timeline-flatten-windows (timeline-length t) first second))
+         (nested (timeline-compose (timeline-compose t first) second))
+         (direct (timeline-compose t flat)))
+    (check-equal '((5 9) (0 1) (4 6) (9 10)) flat)
+    (check-equal (timeline-runs nested) (timeline-runs direct))
+    (check-equal (timeline-length nested) (timeline-length direct))
+    (check-equal 'valid (verify-compose-certificate t flat
+                         (timeline-compose-certificate t flat)))
+    (check-error 'timeline (lambda () (timeline-flatten-windows 10 '((0 11)) '())))
+    (check-error 'timeline (lambda () (timeline-flatten-windows 10 '((0 1)) '((0 2)))))
+    (check-equal '() (timeline-flatten-windows 0 '((0 0)) '((0 0))))))
+
+(test "flattening agrees with independent finite two-stage token oracle"
+  (let* ((raw '((a 0 2) (b 3 5)))
+         (xs (tokens raw)) (t (make-timeline raw)) (ws (windows (length xs))))
+    (for-each
+     (lambda (a)
+       (for-each
+        (lambda (b)
+          (let* ((first (list a b))
+                 (intermediate (append (cut xs a) (cut xs b))))
+            (for-each
+             (lambda (w)
+               (let* ((second (list w))
+                      (flat (timeline-flatten-windows (length xs) first second))
+                      (expected (cut intermediate w)))
+                 (check-equal expected (materialize (timeline-compose t flat)))
+                 (check-equal (timeline-runs (timeline-compose (timeline-compose t first) second))
+                              (timeline-runs (timeline-compose t flat)))))
+             (windows (length intermediate)))))
+        ws))
+     ws)))
+
+(test "rational window flattening retains exact boundaries and empty identity"
+  (let* ((t (make-timeline '((a 2/3 5/3) (b 0 1))))
+         (first '((1/3 4/3) (3/2 2)))
+         (second '((1/2 5/4) (0 1/3)))
+         (flat (timeline-flatten-windows 2 first second)))
+    (check-equal (timeline-runs (timeline-compose (timeline-compose t first) second))
+                 (timeline-runs (timeline-compose t flat)))))
