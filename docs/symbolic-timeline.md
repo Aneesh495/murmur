@@ -25,3 +25,15 @@ if the conservative work estimate exceeds the budget. Malformed or forged
 certificates are `invalid`; only a fully verified certificate is `valid`.
 Native tests include 1,776 ordered pairs, direct independent token
 materialization, fractional coordinates and deliberately altered rows.
+
+## Flattening a chained window program
+
+The `timeline-flatten-windows` operation computes direct windows for a
+two-stage selection without expanding a coordinate into a token. It treats
+the first window program as an abstract coordinate map and composes the
+second program with that map, preserving order, copies, and exact rational
+boundaries. Applying the flattened windows to the original run list has
+the same canonical result as composing both stages. The documented bound
+is per-stage run/window count; no claim about actual media processing is
+involved. Native controls compare both algebraic orders against direct
+independent finite token slicing, including empty and invalid stages.
