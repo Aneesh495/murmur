@@ -1,0 +1,91 @@
+;;; Pure ordered exact-rational interval maps. Labels and coordinates are
+;;; mathematical tokens, not files or media. No rendering or signal processing.
+(define-module (murmur symbolic-timeline)
+  #:use-module (murmur error)
+  #:use-module (srfi srfi-1)
+  #:use-module (srfi srfi-9)
+  #:export (make-timeline timeline? timeline-length timeline-runs
+            timeline-point timeline-compose))
+
+(define max-runs 100000)
+(define (coord? x)
+  (and (rational? x) (exact? x) (>= x 0)))
+
+(define-record-type <timeline>
+  (%timeline length entries) timeline?
+  (length timeline-length)
+  (entries timeline-entries))
+
+;; Internal entry: (output-start label source-start source-end).
+;; The source length equals the output length, in exact rational arithmetic.
+(define (entry-end e) (+ (car e) (- (cadddr e) (caddr e))))
+
+(define (checked-run r)
+  (ensure (and (list? r) (= (length r) 3) (symbol? (car r))
+               (coord? (cadr r)) (coord? (caddr r))
+               (< (cadr r) (caddr r)))
+          'timeline "expected nonempty labelled rational interval" r)
+  r)
+
+(define (make-timeline runs)
+  (ensure (and (list? runs) (<= (length runs) max-runs))
+          'timeline "invalid or oversized run list")
+  (let loop ((rest runs) (at 0) (rev '()))
+    (if (null? rest)
+        (%timeline at (list->vector (reverse rev)))
+        (let* ((r (checked-run (car rest)))
+               (label (car r)) (lo (cadr r)) (hi (caddr r))
+               (end (+ at (- hi lo)))
+               (prior (and (pair? rev) (car rev))))
+          (if (and prior (eq? label (cadr prior))
+                   (= lo (cadddr prior)))
+              (loop (cdr rest) end
+                    (cons (list (car prior) label (caddr prior) hi) (cdr rev)))
+              (loop (cdr rest) end (cons (list at label lo hi) rev)))))))
+
+(define (timeline-runs t)
+  (ensure (timeline? t) 'timeline "expected timeline")
+  (map (lambda (e) (list (cadr e) (caddr e) (cadddr e)))
+       (vector->list (timeline-entries t))))
+
+;; Binary search of strictly increasing output starts and ends.
+(define (entry-at t point)
+  (ensure (and (timeline? t) (coord? point) (< point (timeline-length t)))
+          'timeline "point outside half-open output domain" point)
+  (let ((v (timeline-entries t)))
+    (let search ((lo 0) (hi (vector-length v)))
+      (let* ((mid (quotient (+ lo hi) 2))
+             (e (vector-ref v mid)))
+        (cond ((< point (car e)) (search lo mid))
+              ((>= point (entry-end e)) (search (+ mid 1) hi))
+              (else e))))))
+
+(define (timeline-point t p)
+  (let ((e (entry-at t p)))
+    (list (cadr e) (+ (caddr e) (- p (car e))))))
+
+;; Windows are (start end) in the input timeline. Order is preserved, so
+;; deletion, repetition and reordering remain visible. Empty windows are
+;; identity-free and add no runs. Validate every window before creating output.
+(define (timeline-compose t windows)
+  (ensure (and (timeline? t) (list? windows) (<= (length windows) max-runs))
+          'timeline "invalid timeline or oversized window list")
+  (for-each
+   (lambda (w)
+     (ensure (and (list? w) (= (length w) 2)
+                  (coord? (car w)) (coord? (cadr w))
+                  (<= (car w) (cadr w) (timeline-length t)))
+             'timeline "invalid source window" w))
+   windows)
+  (let outer ((todo windows) (rev '()) (n 0))
+    (if (null? todo)
+        (make-timeline (reverse rev))
+        (let inner ((pos (caar todo)) (end (cadar todo)) (rev rev) (n n))
+          (if (= pos end)
+              (outer (cdr todo) rev n)
+              (let* ((e (entry-at t pos))
+                     (stop (min end (entry-end e)))
+                     (source (+ (caddr e) (- pos (car e))))
+                     (piece (list (cadr e) source (+ source (- stop pos)))))
+                (ensure (< n max-runs) 'timeline "composition exceeds run budget")
+                (inner stop end (cons piece rev) (+ n 1))))))))
