@@ -52,3 +52,14 @@ and no source paths, audio or recordings are accepted. Invalid and bounded
 unknown evidence return nonzero distinct status. Independent subprocess
 acceptance covers fractional, duplicated, reordered, missing and malformed
 evidence.
+
+## Reproducible offline source package
+
+Run `python3 scripts/package_symbolic_study.py pack /tmp/murmur-symbolic-study.tar.gz`
+and `python3 scripts/package_symbolic_study.py verify /tmp/murmur-symbolic-study.tar.gz`.
+The package carries ten explicit mathematical source inputs and a deterministic
+manifest, excluding every media, signal processing and rendering module.
+The relocated package builds no external dependencies, runs native Guile
+tests and independent command acceptance from outside its source directory,
+and produces a byte-identical repack. The inherited project license is
+included. Hosted CI preserves the artifact after native acceptance.
