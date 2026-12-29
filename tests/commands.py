@@ -145,6 +145,42 @@ console.log(JSON.stringify(m.rangePreview(plan,0,240)));"""],
     revised.write_text(edit.read_text().replace(field.name, variant.name))
     assert run("explain-range", edit, 0, 240).stdout == run("explain-range", revised, 0, 240).stdout
     print("source coverage: two-source exact union/depth/mask and masked-sample noninterference")
+    # A genuine large rendered schedule with only a tiny source. The range query
+    # must not allocate or enumerate 160 million output frames; the two hulls
+    # and their overlap stay exact, even with a huge intervening silent gap.
+    long_edit = base / "range-long-silent-gap.mur"
+    long_edit.write_text(f"""(murmur (version 1) (rate 8000) (channels 1)
+      (source field (path "{field.name}"))
+      (clip first (source field) (to 1/100))
+      (clip distant (source field) (to 1/100) (at 20000)))\n""")
+    long_frames = 160000080
+    long_plan = json.loads(run("plan", long_edit).stdout)
+    assert long_plan["frames"] == long_frames
+    long_report = run("explain-range", long_edit, 0, long_frames)
+    full = json.loads(long_report.stdout)
+    assert len(long_report.stdout) < 4096
+    assert full["sourceCoverage"] == [
+        {"source": "field", "distinctFrames": 80, "clipFrameMeasure": 160,
+         "maskedDistinctFrames": 0, "maxDepth": 2,
+         "segments": [{"start": 0, "end": 80, "depth": 2}]}
+    ]
+    assert [(r["outputStart"], r["outputEnd"]) for r in full["contributors"]] == [
+        (0, 80), (160000000, 160000080)]
+    quiet = json.loads(run("explain-range", long_edit, 80, 160000000).stdout)
+    assert quiet == {"start": 80, "end": 160000000, "stage": "pre-effect mix",
+                     "contributors": [], "sourceCoverage": []}
+    long_browser = subprocess.run(
+        ["node", "-e", """const m=require('./src/murmur/assets/review-core.js');
+const plan=JSON.parse(require('fs').readFileSync(0,'utf8'));
+for(const [start,end] of [[-1,0],[0.1,1],[10,9],[0,plan.frames+1]]) {
+  try { m.rangePreview(plan,start,end); throw new Error('accepted invalid range'); }
+  catch(e) { if(!(e instanceof RangeError)) throw e; }
+}
+console.log(JSON.stringify([m.rangePreview(plan,0,plan.frames),m.rangePreview(plan,80,160000000)]));"""],
+        input=json.dumps(long_plan), text=True, capture_output=True, cwd=ROOT,
+        check=True, timeout=10)
+    assert json.loads(long_browser.stdout) == [full, quiet]
+    print("large range parity: 160,000,080 scheduled frames, two hulls, interior silence, four invalid browser bounds")
     # 600 disjoint one-frame masks, repeated in 200 clips, exceed the
     # 100,000 row budget. No partial JSON may be published.
     budget_source = base / "range-budget.wav"
