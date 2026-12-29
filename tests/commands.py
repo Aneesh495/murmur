@@ -64,12 +64,68 @@ with tempfile.TemporaryDirectory(prefix="murmur-commands-") as temp:
                                  "outputStart": frames[0], "outputEnd": frames[-1] + 1,
                                  "firstPosition": str(centers[0]), "lastPosition": str(centers[-1]),
                                  "stencilHull": [left, right], "overlappingMasks": masks})
+            coverage = []
+            if expected:
+                hulls = [c["stencilHull"] for c in expected]
+                lo, hi = min(a for a, b in hulls), max(b for a, b in hulls)
+                segments = []
+                depths = []
+                for i in range(lo, hi):
+                    depth = sum(a <= i < b for a, b in hulls)
+                    depths.append(depth)
+                    if segments and segments[-1]["depth"] == depth:
+                        segments[-1]["end"] = i+1
+                    else:
+                        segments.append({"start": i, "end": i+1, "depth": depth})
+                coverage.append({"source": "field", "distinctFrames": sum(d>0 for d in depths),
+                                 "clipFrameMeasure": sum(depths),
+                                 "maskedDistinctFrames": sum(d>0 and any(a<=i<b for a,b,_ in redactions)
+                                                             for i,d in enumerate(depths,lo)),
+                                 "maxDepth": max(depths), "segments": segments})
             actual = json.loads(run("explain-range", edit, start, end).stdout)
             assert actual == {"start": start, "end": end, "stage": "pre-effect mix",
-                              "contributors": expected}, (native, rate, start, end, actual)
+                              "contributors": expected, "sourceCoverage": coverage}, (native, rate, start, end, actual)
             assert str(fixture) not in json.dumps(actual)
         for start, end in ((-1, 0), (10, 9), (0, total + 1)):
             run("explain-range", edit, start, end, ok=False)
+    # Distinct source identities stay separate; repeated coverage and the
+    # internal hole are literal native-coordinate counts, not output counts.
+    field = base / "range-coverage-field.wav"
+    aux = base / "range-coverage-aux.wav"
+    write_pcm(field, [100, -100] * 400)
+    write_pcm(aux, [200, -200] * 400)
+    edit = base / "range-coverage.mur"
+    edit.write_text(f"""(murmur (version 1) (rate 8000) (channels 1)
+      (source field (path "{field.name}"))
+      (source aux (path "{aux.name}"))
+      (redact field (from 1/200) (to 3/400) (guard 0))
+      (redact field (from 1/32) (to 27/800) (guard 0))
+      (clip left (source field) (to 1/100))
+      (clip right (source field) (from 3/100) (to 1/25) (at 1/100))
+      (clip again (source field) (to 1/100) (at 1/50))
+      (clip other (source aux) (to 1/100)))\n""")
+    coverage = json.loads(run("explain-range", edit, 0, 240).stdout)["sourceCoverage"]
+    assert coverage == [
+        {"source": "field", "distinctFrames": 160, "clipFrameMeasure": 240,
+         "maskedDistinctFrames": 40, "maxDepth": 2,
+         "segments": [{"start": 0, "end": 80, "depth": 2},
+                      {"start": 80, "end": 240, "depth": 0},
+                      {"start": 240, "end": 320, "depth": 1}]},
+        {"source": "aux", "distinctFrames": 80, "clipFrameMeasure": 80,
+         "maskedDistinctFrames": 0, "maxDepth": 1,
+         "segments": [{"start": 0, "end": 80, "depth": 1}]},
+    ]
+    # Changing only masked native samples cannot affect the public range
+    # explanation, including the per-source coverage and mask measure.
+    changed = [100, -100] * 400
+    for i in list(range(40, 60)) + list(range(250, 270)):
+        changed[i] = (i * 7919) % 60000 - 30000
+    variant = base / "range-coverage-field-variant.wav"
+    write_pcm(variant, changed)
+    revised = base / "range-coverage-variant.mur"
+    revised.write_text(edit.read_text().replace(field.name, variant.name))
+    assert run("explain-range", edit, 0, 240).stdout == run("explain-range", revised, 0, 240).stdout
+    print("source coverage: two-source exact union/depth/mask and masked-sample noninterference")
     # 600 disjoint one-frame masks, repeated in 200 clips, exceed the
     # 100,000 row budget. No partial JSON may be published.
     budget_source = base / "range-budget.wav"

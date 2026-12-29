@@ -1,4 +1,4 @@
-(use-modules (test) (murmur interval))
+(use-modules (test) (murmur interval) ((srfi srfi-1) #:select (append-map iota last fold find count)))
 (test "canonical intervals"
   (check-equal '((1 . 9)) (spans-normalize '((4 . 9) (1 . 3) (3 . 4) (5 . 5))))
   (check-equal '((0 . 2) (4 . 5) (8 . 10))
@@ -30,3 +30,36 @@
               (check-equal (and pa (not pb)) (if (spans-member? (spans-subtract a b) p) #t #f))
               (check-equal (or pa pb) (if (spans-member? (spans-union a b) p) #t #f)))))
         sets)) sets)))
+
+(test "depth profile preserves repeated hulls, gaps and touching intervals"
+  (check-equal '() (spans-depth-profile '((1 . 1))))
+  (check-equal '((0 2 2) (2 4 0) (4 6 1))
+               (spans-depth-profile '((0 . 2) (4 . 6) (0 . 2))))
+  (check-equal '((0 4 1)) (spans-depth-profile '((2 . 4) (0 . 2))))
+  (check-error 'interval (lambda () (spans-depth-profile '((2 . 1)))))
+  (let ((spans (append-map (lambda (a)
+                             (map (lambda (b) (span a b))
+                                  (iota (- 7 a) (+ a 1))))
+                           (iota 7))))
+    (for-each
+     (lambda (a)
+       (for-each
+        (lambda (b)
+          (for-each
+           (lambda (c)
+             (let* ((input (list a b c))
+                    (profile (spans-depth-profile input))
+                    (lo (apply min (map car input)))
+                    (hi (apply max (map cdr input))))
+               (check-equal lo (caar profile))
+               (check-equal hi (cadr (last profile)))
+               (check-equal (apply + (map span-length input))
+                            (fold (lambda (r sum) (+ sum (* (- (cadr r) (car r)) (caddr r)))) 0 profile))
+               (do ((p lo (+ p 1))) ((>= p hi))
+                 (let ((r (find (lambda (s) (<= (car s) p (- (cadr s) 1))) profile)))
+                   (check r)
+                   (check-equal (count (lambda (s) (span-contains? s p)) input)
+                                (caddr r))))))
+           spans))
+        spans))
+     spans)))

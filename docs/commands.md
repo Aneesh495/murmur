@@ -73,7 +73,11 @@ It uses the same interpolation bounds as `explain` without enumerating frames;
 not every frame in the hull is necessarily used, and it does not measure the
 influence of later effects. No original audio samples, private paths or raw
 fingerprints are exposed. The command rejects results needing more than 100,000
-contributor and mask rows rather than producing a partial report.
+contributor, mask and source coverage rows rather than producing a partial report.
+The per-source coverage section partitions the bounding native-frame interval by
+conservative clip-hull depth, including internal zero-depth gaps. It reports
+distinct covered frames, summed clip-hull frame measure, distinct masked frames,
+and maximum depth; these are coverage properties, not exact post-effect influence.
 
 ## Add redactions from the desk
 
