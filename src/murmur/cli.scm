@@ -27,6 +27,7 @@
   murmur analyze INPUT.wav
   murmur plan EDIT.mur
   murmur explain EDIT.mur FRAME
+  murmur explain-range EDIT.mur START END
   murmur verify BUNDLE
   murmur labels EDIT.mur SOURCE LABELS.tsv [mute|tone|noise]
   murmur apply-patch EDIT.mur PATCH.mur NEW_EDIT.mur
@@ -78,6 +79,10 @@ Use an explicit limit effect to control peaks. Paths are relative to EDIT.mur.
    ((string=? command "analyze") (arity args 1) (display (json->text (analyze-wave (car args)))))
    ((string=? command "plan") (arity args 1) (display (json->text (plan->json (checked-plan (car args))))))
    ((string=? command "explain") (arity args 2) (display (json->text (explain-frame (checked-plan (car args)) (integer-argument (cadr args))))))
+   ((string=? command "explain-range")
+    (arity args 3)
+    (display (json->text (explain-range (checked-plan (car args))
+                       (integer-argument (cadr args)) (integer-argument (caddr args))))))
    ((string=? command "verify") (arity args 1) (display (json->text (verify-bundle (car args)))))
    ((string=? command "labels")
     (ensure (<= 3 (length args) 4) 'usage "labels requires project, source, and label file")

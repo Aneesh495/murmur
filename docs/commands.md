@@ -53,6 +53,7 @@ bin/murmur inspect recording.wav
 bin/murmur analyze recording.wav
 bin/murmur plan edit.mur
 bin/murmur explain edit.mur 61200
+bin/murmur explain-range edit.mur 61200 62400
 ```
 
 `inspect` prints format, dimensions, and chunk names/sizes. `analyze` prints JSON
@@ -64,6 +65,15 @@ you are asking to inspect that original.
 `explain` prints the selected output frame's pre-effect contributors, exact native
 position, conservative interpolation stencil, and whether the center is masked.
 It does not invert stateful master effects.
+
+`explain-range` describes a half-open output frame range (empty ranges are allowed).
+Each overlapping clip remains separate, with exact first and last native sample
+centers, a conservative stencil hull and masked intervals intersecting that hull.
+It uses the same interpolation bounds as `explain` without enumerating frames;
+not every frame in the hull is necessarily used, and it does not measure the
+influence of later effects. No original audio samples, private paths or raw
+fingerprints are exposed. The command rejects results needing more than 100,000
+contributor and mask rows rather than producing a partial report.
 
 ## Add redactions from the desk
 
