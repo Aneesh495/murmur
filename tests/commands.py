@@ -2,6 +2,8 @@
 """Whole-command validation, including option ordering and new-output ownership."""
 
 import hashlib
+import math
+from fractions import Fraction
 import json
 import tempfile
 from pathlib import Path
@@ -20,6 +22,67 @@ with tempfile.TemporaryDirectory(prefix="murmur-commands-") as temp:
     assert json.loads(run("plan", document).stdout)["frames"] == 200
     run("explain", document, "0")
     run("explain", document, "200", ok=False)
+    # A separate literal oracle enumerates the output frames of each small
+    # selection; the actual Scheme range command must not do so.
+    for native, rate in ((8000, 8000), (8000, 12000), (16000, 8000)):
+        fixture = base / f"range-{native}-{rate}.wav"
+        write_pcm(fixture, [100, -100] * (native // 20), rate=native)
+        edit = base / f"range-{native}-{rate}.mur"
+        edit.write_text(f"""(murmur (version 1) (rate {rate}) (channels 1)
+          (source field (path "{fixture.name}"))
+          (redact field (from 1/100) (to 2/100) (guard 0) (mode mute))
+          (redact field (from 3/100) (to 4/100) (guard 0) (mode noise))
+          (clip first (source field) (from 0) (to 1/20) (at 1/100))
+          (clip repeated (source field) (from 1/100) (to 1/25) (at 1/25)))\n""")
+        clip_specs = [
+            ("first", 0, native // 20, rate // 100, rate // 20),
+            ("repeated", native // 100, native // 25, rate // 25, 3 * rate // 100),
+        ]
+        total = max(at + count for _, _, _, at, count in clip_specs)
+        redactions = [(native // 100, native // 50, "mute"),
+                      (3 * native // 100, native // 25, "noise")]
+        support = 0 if native == rate else 1 + math.ceil(16 / (0.94 * min(1.0, rate / native)))
+        selections = [(0, rate // 100), (rate // 100, rate // 100 + 1),
+                      (rate // 25 - 2, rate // 25 + 4),
+                      (rate // 25, rate // 25 + 8), (0, total),
+                      (total - 1, total), (total, total)]
+        for start, end in selections:
+            expected = []
+            for clip, source_start, source_end, at, count in clip_specs:
+                frames = [f for f in range(start, end) if at <= f < at + count]
+                if not frames:
+                    continue
+                centers = [Fraction(source_start) + Fraction((f-at)*native, rate) for f in frames]
+                left = min(max(source_start, math.floor(c) - support) for c in centers)
+                right = max(min(source_end, math.floor(c) + support + 1) for c in centers)
+                masks = []
+                for mask_start, mask_end, mode in redactions:
+                    mask_lo, mask_hi = max(left, mask_start), min(right, mask_end)
+                    if mask_lo < mask_hi:
+                        masks.append({"start": mask_lo, "end": mask_hi, "mode": mode})
+                expected.append({"clip": clip, "source": "field",
+                                 "outputStart": frames[0], "outputEnd": frames[-1] + 1,
+                                 "firstPosition": str(centers[0]), "lastPosition": str(centers[-1]),
+                                 "stencilHull": [left, right], "overlappingMasks": masks})
+            actual = json.loads(run("explain-range", edit, start, end).stdout)
+            assert actual == {"start": start, "end": end, "stage": "pre-effect mix",
+                              "contributors": expected}, (native, rate, start, end, actual)
+            assert str(fixture) not in json.dumps(actual)
+        for start, end in ((-1, 0), (10, 9), (0, total + 1)):
+            run("explain-range", edit, start, end, ok=False)
+    # 600 disjoint one-frame masks, repeated in 200 clips, exceed the
+    # 100,000 row budget. No partial JSON may be published.
+    budget_source = base / "range-budget.wav"
+    write_pcm(budget_source, [100, -100] * 800)
+    budget_edit = base / "range-budget.mur"
+    masks = " ".join(f"(redact field (from {i}/8000) (to {i+1}/8000) (guard 0))"
+                     for i in range(0, 1200, 2))
+    clips = " ".join(f"(clip clip{i} (source field) (to 1/5))" for i in range(200))
+    budget_edit.write_text(f'(murmur (version 1) (rate 8000) (channels 1) '
+                           f'(source field (path "{budget_source.name}")) {masks} {clips})')
+    oversized = run("explain-range", budget_edit, 0, 1600, ok=False)
+    assert "budget" in oversized.stderr and oversized.stdout == ""
+    print("range provenance: 21 literal selections, 9 invalid bounds, row budget, three sample-rate pairs")
     run("render", document, base / "normal")
     run("render", document, base / "normal", ok=False)
     manifest = base / "normal/manifest.mur"
@@ -78,6 +141,7 @@ print(
                 "option ordering",
                 "patch application",
                 "destination ownership",
+                "range provenance",
             ],
         },
         indent=2,
