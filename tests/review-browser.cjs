@@ -24,6 +24,11 @@ async function check() {
     await page.locator('#set-selection').click();
     assert.equal(await page.locator('#selection').textContent(), '00:00.000 / 00:00.500');
     assert.equal(await page.locator('#patch').isEnabled(), true);
+    assert.equal(await page.locator('#range-provenance').isVisible(), true);
+    const rate = await page.locator('#review-data').evaluate(el => JSON.parse(el.textContent).plan.rate);
+    assert.match(await page.locator('#range-frame-summary').textContent(), /contributing clips/);
+    assert.equal(await page.locator('#range-command').textContent(), `murmur explain-range edit.mur 0 ${rate/2}`);
+    assert.ok(await page.locator('#range-source-summary li').count() > 0);
     await page.locator('#selection-start').fill('0.1');
     await page.locator('#selection-end').fill('0.5');
     await page.locator('#set-selection').click();
@@ -36,6 +41,7 @@ async function check() {
     assert.equal(await page.locator('#selection-end').inputValue(), '');
     assert.equal(await page.locator('#patch').isDisabled(), true);
     assert.equal(await page.locator('#selection-status').textContent(), '');
+    assert.equal(await page.locator('#range-provenance').isVisible(), false);
     await page.locator('#selection-start').fill('0.1');
     await page.locator('#selection-end').fill('0.5');
     await page.locator('#set-selection').click();

@@ -68,7 +68,31 @@
     updateSelection();
     draw();
   });
+  const updateRangePreview = () => {
+    const panel = $("range-provenance");
+    panel.hidden = !selection;
+    if (!selection) return;
+    const [start,end] = MurmurCore.selectionFrames(plan, selection[0], selection[1]);
+    $("range-command").textContent = `murmur explain-range edit.mur ${start} ${end}`;
+    $("range-source-summary").replaceChildren();
+    try {
+      const result = MurmurCore.rangePreview(plan, start, end);
+      $("range-frame-summary").textContent = `Output frames [${start}, ${end}) · ${result.contributors.length} contributing clips`;
+      for (const s of result.sourceCoverage) {
+        const li = document.createElement("li");
+        li.textContent = `${s.source}: ${s.distinctFrames} native frames in support hulls · ${s.maskedDistinctFrames} masked · max depth ${s.maxDepth}`;
+        $("range-source-summary").append(li);
+      }
+      if (!result.sourceCoverage.length) $("range-frame-summary").textContent += " · no source contributors";
+    } catch (error) {
+      $("range-frame-summary").textContent = error instanceof RangeError && /row budget/.test(error.message)
+        ? "Preview exceeds its evidence bound; narrow the selection."
+        : "Range preview unavailable; inspect the native command for authoritative evidence.";
+      $("range-command").textContent = "";
+    }
+  };
   const updateSelection = () => {
+    updateRangePreview();
     $("selection").textContent = selection
       ? `${stamp(selection[0])} / ${stamp(selection[1])}`
       : "No selection";

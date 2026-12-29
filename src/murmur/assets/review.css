@@ -632,3 +632,9 @@ footer {
 .selection-fields span {
   font-size: 10px;
 }
+
+.range-provenance { padding: 1rem 1.3rem; border-top: 1px solid #a6cdb126; }
+.range-provenance h3 { margin: 0 0 .45rem; font-size: .95rem; }
+.range-provenance small { color: #a6cdb1; font-size: .75rem; line-height: 1.45; }
+.range-provenance ul { margin: .4rem 0 .75rem; padding-left: 1.1rem; }
+.range-provenance code { display: block; margin: .4rem 0; overflow-wrap: anywhere; }
