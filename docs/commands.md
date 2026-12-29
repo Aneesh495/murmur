@@ -79,6 +79,13 @@ conservative clip-hull depth, including internal zero-depth gaps. It reports
 distinct covered frames, summed clip-hull frame measure, distinct masked frames,
 and maximum depth; these are coverage properties, not exact post-effect influence.
 
+The rendered review desk also previews these same range statistics on its sanitized
+edit map, without an original recording or a server. Select a range to see the
+half-open output frames, native-frame coverage and masked measure per source, and
+the matching `explain-range` command. This is a read-only conservative preview;
+patch export retains its original center-interval mapping. The native command is
+the authoritative evidence and has the same output row bound.
+
 ## Add redactions from the desk
 
 Select a waveform range with Shift + drag, or type start and end seconds and

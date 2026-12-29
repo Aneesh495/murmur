@@ -6,6 +6,7 @@ import math
 from fractions import Fraction
 import json
 import tempfile
+import subprocess
 from pathlib import Path
 
 from acceptance import ROOT, run, write_pcm
@@ -46,7 +47,15 @@ with tempfile.TemporaryDirectory(prefix="murmur-commands-") as temp:
                       (rate // 25 - 2, rate // 25 + 4),
                       (rate // 25, rate // 25 + 8), (0, total),
                       (total - 1, total), (total, total)]
-        for start, end in selections:
+        browser_plan = json.loads(run("plan", edit).stdout)
+        browser = subprocess.run(
+            ["node", "-e", """const m=require('./src/murmur/assets/review-core.js');
+const x=JSON.parse(require('fs').readFileSync(0,'utf8'));
+console.log(JSON.stringify(x.selections.map(([a,b])=>m.rangePreview(x.plan,a,b))));"""],
+            input=json.dumps({"plan": browser_plan, "selections": selections}),
+            text=True, capture_output=True, cwd=ROOT, check=True, timeout=40)
+        browser_results = json.loads(browser.stdout)
+        for selection_index, (start, end) in enumerate(selections):
             expected = []
             for clip, source_start, source_end, at, count in clip_specs:
                 frames = [f for f in range(start, end) if at <= f < at + count]
@@ -85,6 +94,7 @@ with tempfile.TemporaryDirectory(prefix="murmur-commands-") as temp:
             actual = json.loads(run("explain-range", edit, start, end).stdout)
             assert actual == {"start": start, "end": end, "stage": "pre-effect mix",
                               "contributors": expected, "sourceCoverage": coverage}, (native, rate, start, end, actual)
+            assert actual == browser_results[selection_index], (native, rate, start, end)
             assert str(fixture) not in json.dumps(actual)
         for start, end in ((-1, 0), (10, 9), (0, total + 1)):
             run("explain-range", edit, start, end, ok=False)
@@ -104,7 +114,16 @@ with tempfile.TemporaryDirectory(prefix="murmur-commands-") as temp:
       (clip right (source field) (from 3/100) (to 1/25) (at 1/100))
       (clip again (source field) (to 1/100) (at 1/50))
       (clip other (source aux) (to 1/100)))\n""")
-    coverage = json.loads(run("explain-range", edit, 0, 240).stdout)["sourceCoverage"]
+    two_source_report = json.loads(run("explain-range", edit, 0, 240).stdout)
+    two_source_plan = json.loads(run("plan", edit).stdout)
+    two_source_browser = subprocess.run(
+        ["node", "-e", """const m=require('./src/murmur/assets/review-core.js');
+const plan=JSON.parse(require('fs').readFileSync(0,'utf8'));
+console.log(JSON.stringify(m.rangePreview(plan,0,240)));"""],
+        input=json.dumps(two_source_plan), text=True, capture_output=True, cwd=ROOT,
+        check=True, timeout=40)
+    assert two_source_report == json.loads(two_source_browser.stdout)
+    coverage = two_source_report["sourceCoverage"]
     assert coverage == [
         {"source": "field", "distinctFrames": 160, "clipFrameMeasure": 240,
          "maskedDistinctFrames": 40, "maxDepth": 2,
@@ -138,6 +157,15 @@ with tempfile.TemporaryDirectory(prefix="murmur-commands-") as temp:
                            f'(source field (path "{budget_source.name}")) {masks} {clips})')
     oversized = run("explain-range", budget_edit, 0, 1600, ok=False)
     assert "budget" in oversized.stderr and oversized.stdout == ""
+    budget_browser = subprocess.run(
+        ["node", "-e", """const m=require('./src/murmur/assets/review-core.js');
+const plan=JSON.parse(require('fs').readFileSync(0,'utf8'));
+try { m.rangePreview(plan,0,1600); throw new Error('accepted oversized report'); }
+catch(e) { if(!(e instanceof RangeError) || !/row budget/.test(e.message)) throw e; }
+"""], input=run("plan", budget_edit).stdout, text=True, capture_output=True,
+        cwd=ROOT, check=True, timeout=40)
+    assert not budget_browser.stdout
+    print("browser/native range parity: 21 literal selections, two sources, shared row budget")
     print("range provenance: 21 literal selections, 9 invalid bounds, row budget, three sample-rate pairs")
     run("render", document, base / "normal")
     run("render", document, base / "normal", ok=False)
