@@ -64,7 +64,9 @@
 (define (audio-finite? a)
   (call-with-current-continuation
    (lambda (return)
-     (audio-map! a (lambda (x c i) (unless (finite-real? x) (return #f)) x))
+     (do ((c 0 (+ c 1))) ((= c (audio-channels a)))
+       (do ((i 0 (+ i 1))) ((= i (audio-frames a)))
+         (unless (finite-real? (audio-ref a c i)) (return #f))))
      #t)))
 
 (define (audio-peak a)

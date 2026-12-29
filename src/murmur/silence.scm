@@ -41,6 +41,7 @@
      (lambda (a)
        (ensure (not done?) 'silence "detector already finalized")
        (ensure (and (= rate (audio-rate a)) (= channels (audio-channels a))) 'format "silence detector format changed")
+       (ensure (audio-finite? a) 'sample "silence detector received nonfinite sample")
        (do ((i 0 (+ i 1))) ((= i (audio-frames a)))
          (do ((c 0 (+ c 1))) ((= c channels))
            (let ((x (audio-ref a c i)))

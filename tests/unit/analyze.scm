@@ -11,3 +11,14 @@
   (let ((m (make-meter 8000 1 0)))
     (check-equal 0 (meter-frames m))
     (check (string? (json->text (meter-finish m))))))
+
+(test "rejected nonfinite block leaves streaming meter unchanged"
+  (let* ((clean (make-audio 8000 2 240)) (bad (make-audio 8000 2 240))
+         (meter (make-meter 8000 2 240 7)) (baseline (make-meter 8000 2 240 7)))
+    (audio-map! clean (lambda (x c i) (if (= c 0) 0.25 -0.125)))
+    (audio-map! bad (lambda (x c i) (if (and (= c 1) (= i 239)) +nan.0 0.75)))
+    (check-error 'sample (lambda () (meter-add! meter bad)))
+    (check-equal 0 (meter-frames meter))
+    (meter-add! meter clean)
+    (meter-add! baseline clean)
+    (check-equal (json->text (meter-finish baseline)) (json->text (meter-finish meter)))))

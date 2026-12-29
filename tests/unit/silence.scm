@@ -9,3 +9,13 @@
     (check-equal '((400 . 4400)) (silence-finish whole))
     (check-equal '((400 . 4400)) (silence-finish split))
     (check-error 'silence (lambda () (silence-finish split)))))
+
+(test "rejected nonfinite block leaves silence detector unchanged"
+  (let* ((clean (make-audio 8000 1 4000)) (bad (make-audio 8000 1 4000))
+         (detector (make-silence-detector 8000 1)) (baseline (make-silence-detector 8000 1)))
+    (audio-map! bad (lambda (x c i) (if (= i 3999) +nan.0 0.25)))
+    (check-error 'sample (lambda () (silence-add! detector bad)))
+    (silence-add! detector clean)
+    (silence-add! baseline clean)
+    (check-equal '((400 . 3600)) (silence-finish baseline))
+    (check-equal '((400 . 3600)) (silence-finish detector))))
