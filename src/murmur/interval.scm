@@ -2,7 +2,7 @@
 ;;; safe sample between them. Empty spans disappear during normalization.
 (define-module (murmur interval)
   #:use-module (murmur error)
-  #:use-module (srfi srfi-1)
+  #:use-module ((srfi srfi-1) #:select (filter fold any every))
   #:export (span span-start span-end span-length span-empty? span-contains?
             span-intersect spans-normalize spans-union spans-intersect
             spans-subtract spans-complement spans-measure spans-member?

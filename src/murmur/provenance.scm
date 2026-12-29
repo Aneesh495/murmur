@@ -10,7 +10,7 @@
   #:use-module (murmur wave scan)
   #:use-module (murmur redact)
   #:use-module (murmur interval)
-  #:use-module (srfi srfi-1)
+  #:use-module ((srfi srfi-1) #:select (filter-map fold last))
   #:export (plan->json plan-digest explain-frame explain-range source-identities))
 (define (mask->json m)
   (object (cons 'start (mask-start m)) (cons 'end (mask-end m))
