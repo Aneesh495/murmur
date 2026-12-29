@@ -150,6 +150,24 @@ CI configuration, examples, Makefile, and ignore rules. Documentation prose and
 screenshots are outside the behavioral source digest. Raw check reports are
 preserved beside the receipt and uploaded by CI even when a job fails.
 
+## Relocated source archive acceptance
+
+CI packs the exact Git commit into a deterministic gzip-compressed source archive,
+checks its digest, extracts only regular source members into a new directory, and
+runs the full verification battery outside the original checkout. The detached
+source evidence digest must match the one from the original exact commit. This
+is a source archive, not a native binary, installed package, or signed release.
+Run the same check after `make verify`:
+
+```sh
+python3 scripts/verify_source_archive.py build/murmur-source.tar.gz
+```
+
+The archive is generated from committed files, not the working directory; a
+clean source verification receipt from that commit is required. No recordings or
+build outputs are bundled. The script fails closed for modified archive bytes,
+invalid inventory/path/mode, or a detached source digest mismatch.
+
 ## Style and changes
 
 Use comments to explain numerical conventions, ordering constraints, resource

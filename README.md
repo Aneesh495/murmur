@@ -28,10 +28,15 @@ harmonic pulses, hum, noise, isolated clicks, and a synthetic interval to remove
 There is no dataset, recorded voice, account, download, or audio device dependency.
 An existing demo is verified rather than overwritten.
 
+[Open the live synthetic review desk](https://aneesh495.github.io/murmur/).
+
 The desk plays the rendered WAV, shows source edits and signal measurements,
 seeks to markers, loops selected ranges, and exports source-bound redaction
 patches. Select with Shift + drag or type precise start/end times. Share only the
 generated `review` directory; the synthetic originals stay beside `edit.mur`.
+Selected ranges show native-frame support-hull coverage, masked frame measure,
+and maximum overlap depth without changing source patch export. This is pre-effect
+information, not an inversion of the final audio.
 
 ## A source edit, not an output mute
 
@@ -120,7 +125,7 @@ See the [command reference](docs/commands.md),
 make verify
 ```
 
-Full verification additionally needs Python 3.10+ and Node 18+. It includes 72
+Full verification additionally needs Python 3.10+ and Node 18+. It includes
 Scheme cases in both interpreted and compiled modes, independent PCM and measurement checks, six whole-bundle privacy
 pairs, negative controls, 303 malformed inputs, analytic signal checks, browser
 arithmetic and HTML checks, native ABI canaries, real-process cancellation, and

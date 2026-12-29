@@ -45,6 +45,16 @@ jobs:
           python3 scripts/package_symbolic_study.py pack "$RUNNER_TEMP/murmur-symbolic-study-repeat.tar.gz"
           cmp "$RUNNER_TEMP/murmur-symbolic-study.tar.gz" "$RUNNER_TEMP/murmur-symbolic-study-repeat.tar.gz"
           python3 scripts/package_symbolic_study.py verify "$RUNNER_TEMP/murmur-symbolic-study.tar.gz"
+      - name: Verify exact reproducible source archive from a detached directory
+        if: runner.os == 'Linux'
+        run: python3 scripts/verify_source_archive.py "$RUNNER_TEMP/murmur-source.tar.gz"
+      - name: Preserve verified complete source archive
+        if: runner.os == 'Linux'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: murmur-complete-source
+          path: ${{ runner.temp }}/murmur-source.tar.gz
+          if-no-files-found: error
       - name: Preserve verified standalone symbolic mathematical source package
         if: runner.os == 'Linux'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
