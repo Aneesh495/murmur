@@ -6,7 +6,7 @@
   #:export (span span-start span-end span-length span-empty? span-contains?
             span-intersect spans-normalize spans-union spans-intersect
             spans-subtract spans-complement spans-measure spans-member?
-            spans-clip spans-expand))
+            spans-clip spans-expand spans-depth-profile))
 
 (define (span start end)
   (ensure (and (finite-real? start) (finite-real? end) (<= 0 start end))
@@ -80,3 +80,35 @@
    (map (lambda (s) (span (max 0 (- (car s) guard))
                          (min length (+ (cdr s) guard))))
         (spans-clip spans (span 0 length)))))
+
+;;; Preserve multiplicity rather than normalize away repeated source hulls.
+;;; The profile partitions the bounding span, including zero-depth gaps.
+;;; Equal-depth adjacent intervals coalesce. An empty input gives no rows.
+(define (spans-depth-profile spans)
+  (ensure (and (list? spans)
+               (every (lambda (s)
+                        (and (pair? s) (exact-integer? (car s)) (exact-integer? (cdr s))
+                             (<= 0 (car s) (cdr s)))) spans))
+          'interval "expected exact integer spans")
+  (let ((events
+         (sort (fold (lambda (s out)
+                       (if (span-empty? s) out
+                           (cons (cons (car s) 1) (cons (cons (cdr s) -1) out))))
+                     '() spans)
+               (lambda (a b) (< (car a) (car b))))))
+    (define (extend out lo hi depth)
+      (cond ((= lo hi) out)
+            ((and (pair? out) (= (cadar out) lo) (= (caddar out) depth))
+             (cons (list (caar out) hi depth) (cdr out)))
+            (else (cons (list lo hi depth) out))))
+    (if (null? events) '()
+        (let sweep ((rest events) (previous (caar events)) (depth 0) (out '()))
+          (if (null? rest)
+              (begin (ensure (= depth 0) 'interval "unbalanced depth profile")
+                     (reverse out))
+              (let ((at (caar rest)))
+                (let group ((remaining rest) (delta 0))
+                  (if (and (pair? remaining) (= (caar remaining) at))
+                      (group (cdr remaining) (+ delta (cdar remaining)))
+                      (sweep remaining at (+ depth delta)
+                             (extend out previous at depth))))))))))
