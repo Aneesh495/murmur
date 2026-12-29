@@ -29,13 +29,15 @@
   (ensure (and (= (meter-rate m) (audio-rate a)) (= (meter-channels m) (audio-channels a))
                (<= (+ (meter-frames m) (audio-frames a)) (meter-total m)))
           'analysis "meter received an unexpected audio block")
+  ;; Validate the entire block before touching counters or waveform buckets.
+  ;; A caller can then retry a rejected block without double-counting a prefix.
+  (ensure (audio-finite? a) 'sample "meter received nonfinite sample")
   (do ((i 0 (+ i 1))) ((= i (audio-frames a)))
     (let* ((frame (+ (meter-frames m) i))
            (bucket (min (- (meter-buckets m) 1)
                         (quotient (* frame (meter-buckets m)) (max 1 (meter-total m))))))
       (do ((c 0 (+ c 1))) ((= c (meter-channels m)))
         (let* ((x (audio-ref a c i)) (lo (vector-ref (meter-lo m) c)) (hi (vector-ref (meter-hi m) c)))
-          (ensure (finite-real? x) 'sample "meter received nonfinite sample")
           (f64vector-set! (meter-sum m) c (+ (f64vector-ref (meter-sum m) c) x))
           (f64vector-set! (meter-energy m) c (+ (f64vector-ref (meter-energy m) c) (* x x)))
           (f64vector-set! (meter-peak m) c (max (f64vector-ref (meter-peak m) c) (abs x)))
