@@ -1,0 +1,56 @@
+name: Deploy GitHub Pages
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Build and check the actual static demo
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y guile-3.0
+          make demo
+          bin/murmur verify build/demo/review
+          mkdir -p _site/review
+          for f in audio.wav analysis.json plan.json review.html receipt.json manifest.mur; do test -f "build/demo/review/$f" && test ! -L "build/demo/review/$f"; cp "build/demo/review/$f" _site/review/; done
+          bin/murmur verify _site/review
+          printf '%s\n' '<!doctype html><html lang="en"><meta charset="utf-8"><meta http-equiv="refresh" content="0; url=./review/review.html"><title>Murmur synthetic review</title><a href="./review/review.html">Open synthetic review</a></html>' > _site/index.html
+          npm install --prefix "$RUNNER_TEMP/murmur-browser" --no-save --package-lock=false playwright@1.65.2
+          "$RUNNER_TEMP/murmur-browser/node_modules/.bin/playwright" install chromium
+          PLAYWRIGHT_ROOT="$RUNNER_TEMP/murmur-browser" node tests/review-browser.cjs _site/review/review.html
+      - name: Ensure static entrypoint exists
+        run: test -s _site/index.html
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+  deploy:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy
+        id: deployment
+        uses: actions/deploy-pages@v4
