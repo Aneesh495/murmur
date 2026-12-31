@@ -63,3 +63,28 @@ The relocated package builds no external dependencies, runs native Guile
 tests and independent command acceptance from outside its source directory,
 and produces a byte-identical repack. The inherited project license is
 included. Hosted CI preserves the artifact after native acceptance.
+
+
+## Shared maximal-intersection cursor
+
+For each nonempty window, one binary search locates the first canonical
+entry. Subsequent intersections advance to the next contiguous output entry
+until the window's end. With n canonical runs, w nonempty windows, and k
+raw maximal pieces, traversal costs O(w log n + k); each output boundary
+and source shift is computed in exact rational arithmetic. Empty windows
+consume no search and retain their positional index in detached certificates.
+The raw piece budget is checked independently of any canonical merging.
+
+The certificate producer uses the same single traversal to emit maximal
+rows and derives its canonical claim by normalizing their source-run
+projection. It does not call composition for a redundant first pass.
+The independent verifier still reconstructs its own linear table and
+checks rows, coverage, and canonical output, including the same conservative
+work cap. The work-reporting interfaces expose actual initial searches and
+raw pieces, not wall time. Tests use an independent per-window literal
+intersection oracle, fractional endpoints, repeated and reordered windows,
+empty selections, and raw-output budget rejection.
+
+The inverse index is independently lazy: it partitions by symbolic label
+and prunes exact source intervals by subtree minimum start and maximum end.
+It preserves every occurrence rather than folding coincident source ranges.
