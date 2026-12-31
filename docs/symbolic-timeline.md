@@ -102,3 +102,25 @@ Highly overlapping inputs still require every matching entry; sparse
 range queries benefit from the subtree bounds. Independent finite source
 token tests remain the oracle for multiplicity and conservation, with
 fractional, empty, touching, sparse and coincident controls.
+
+## Traversal diagnostics on the command line
+
+The optional `compose-work`, `inverse-work`, and `profile-work` modes
+accept exactly the same tokens as their ordinary counterparts. They append
+one diagnostic line after the ordinary successful output:
+
+- `work searches N pieces K` counts the nonempty-window entry searches
+  and maximal raw intersections visited during certificate production.
+  Certificate verification remains independent and its work is not counted.
+- `work visits V` counts actual non-null label-index nodes visited by
+  an inverse or multiplicity query, including nodes whose subtree bounds
+  reject the query. Index construction, sorting, and output are not counted.
+
+For example, `compose-work a,0,3 b,10,12 -- 1/2,7/2 0,0` returns
+one search and two pieces, with the same verified certificate as
+`compose`. An absent label or empty profile visits zero nodes; coincident
+intervals can require visiting every node. These counters are not timing
+or memory measurements. Invalid input still exits 2; a composition exceeding
+the independent verifier's budget exits 3 with only `status unknown`.
+The offline source package exercises the actual installed commands on
+sparse fractional, reordered, repeated, absent, empty and coincident fixtures.
