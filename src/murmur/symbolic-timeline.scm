@@ -7,6 +7,7 @@
   #:export (make-timeline timeline? timeline-length timeline-runs
             timeline-point timeline-compose timeline-compose-with-work
             timeline-preimages timeline-preimages-with-work timeline-source-profile
+            timeline-source-profile-with-work
             timeline-compose-certificate timeline-compose-certificate-with-work
             verify-compose-certificate
             timeline-flatten-windows))
@@ -168,40 +169,45 @@
 (define (timeline-preimages t label point)
   (car (timeline-preimages-with-work t label point)))
 
-;; Exact source multiplicity partition over [lo, hi), including uncovered gaps.
-;; The sweep processes grouped endpoint deltas, not individual positions.
-;; Touching or overlapping runs can change multiplicity but not output order.
-(define (timeline-source-profile t label lo hi)
+;; Exact source multiplicity partition over [lo, hi), including uncovered
+;; gaps. Restrict the endpoint sweep to label-indexed overlapping entries.
+;; The diagnostic records visited tree nodes, not a wall-clock measurement.
+(define (timeline-source-profile-with-work t label lo hi)
   (ensure (and (timeline? t) (symbol? label) (coord? lo) (coord? hi)
                (<= lo hi))
           'timeline "invalid profile query")
-  (if (= lo hi) '()
-      (let* ((events
-              (fold (lambda (e out)
-                      (if (eq? label (cadr e))
-                          (let ((a (max lo (caddr e)))
-                                (b (min hi (cadddr e))))
-                            (if (< a b)
-                                (cons (cons a 1) (cons (cons b -1) out))
-                                out))
-                          out))
-                    (list (cons lo 0) (cons hi 0))
-                    (vector->list (timeline-entries t))))
-             (ordered (sort events (lambda (a b) (< (car a) (car b))))))
+  (if (= lo hi) (list '() 0)
+      (let ((visits 0) (events (list (cons lo 0) (cons hi 0))))
+        (define (walk node)
+          (when node
+            (set! visits (+ visits 1))
+            (when (and (< (vector-ref node 0) hi) (> (vector-ref node 1) lo))
+              (let* ((e (vector-ref node 2))
+                     (a (max lo (caddr e)))
+                     (b (min hi (cadddr e))))
+                (when (< a b)
+                  (set! events (cons (cons a 1) (cons (cons b -1) events)))))
+              (walk (vector-ref node 3))
+              (walk (vector-ref node 4)))))
         (define (extend rev a b depth)
           (cond ((= a b) rev)
                 ((and (pair? rev) (= (caddar rev) depth))
                  (cons (list (caar rev) b depth) (cdr rev)))
                 (else (cons (list a b depth) rev))))
-        (let sweep ((rest ordered) (previous lo) (depth 0) (rev '()))
+        (walk (hashq-ref (force (timeline-inverse t)) label #f))
+        (let sweep ((rest (sort events (lambda (a b) (< (car a) (car b)))))
+                    (previous lo) (depth 0) (rev '()))
           (if (null? rest)
-              (reverse rev)
+              (list (reverse rev) visits)
               (let ((at (caar rest)))
                 (let group ((remaining rest) (delta 0))
                   (if (and (pair? remaining) (= (caar remaining) at))
                       (group (cdr remaining) (+ delta (cdar remaining)))
                       (sweep remaining at (+ depth delta)
                              (extend rev previous at depth))))))))))
+
+(define (timeline-source-profile t label lo hi)
+  (car (timeline-source-profile-with-work t label lo hi)))
 
 ;; A detached composition certificate is (symbolic-compose-v1 runs rows).
 ;; Each row is (window-index output-start output-end input-start input-end

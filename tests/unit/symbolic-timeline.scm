@@ -296,3 +296,25 @@
          (windows (map (lambda (_) '(0 2)) (iota 50001))))
     (check-error 'timeline (lambda () (timeline-compose timeline windows)))
     (check-error 'timeline (lambda () (timeline-compose-certificate timeline windows)))))
+
+(test "indexed profile visits only bounded overlap candidates"
+  (let* ((raw (append-map (lambda (i)
+                            (list (list 'a (* i 2) (+ (* i 2) 1))
+                                  (list 'b (* i 3) (+ (* i 3) 1))))
+                          (iota 1024)))
+         (timeline (make-timeline raw)))
+    (for-each
+     (lambda (i)
+       (let* ((a (* i 2)) (lo (+ a 1/4)) (hi (+ a 3/2))
+              (result (timeline-source-profile-with-work timeline 'a lo hi)))
+         (check-equal (list (list lo (+ a 1) 1) (list (+ a 1) hi 0)) (car result))
+         (check-equal #t (< (cadr result) 30))))
+     (iota 1024))
+    (check-equal '(((0 1 0)) 0) (timeline-source-profile-with-work timeline 'absent 0 1))
+    (check-equal '(() 0) (timeline-source-profile-with-work timeline 'a 1 1))
+    (format #t "Sparse profile: ~a visited nodes for 2048 runs.~%"
+            (cadr (timeline-source-profile-with-work timeline 'a 1001/2 1003/2))))
+  (let* ((timeline (make-timeline (map (lambda (_) '(x 0 1)) (iota 256))))
+         (result (timeline-source-profile-with-work timeline 'x 1/4 3/4)))
+    (check-equal '((1/4 3/4 256)) (car result))
+    (check-equal 256 (cadr result))))
