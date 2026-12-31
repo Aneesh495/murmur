@@ -5,9 +5,10 @@
   #:use-module (srfi srfi-1)
   #:use-module (srfi srfi-9)
   #:export (make-timeline timeline? timeline-length timeline-runs
-            timeline-point timeline-compose
+            timeline-point timeline-compose timeline-compose-with-work
             timeline-preimages timeline-preimages-with-work timeline-source-profile
-            timeline-compose-certificate verify-compose-certificate
+            timeline-compose-certificate timeline-compose-certificate-with-work
+            verify-compose-certificate
             timeline-flatten-windows))
 
 (define max-runs 100000)
@@ -54,7 +55,7 @@
        (vector->list (timeline-entries t))))
 
 ;; Binary search of strictly increasing output starts and ends.
-(define (entry-at t point)
+(define (entry-index-at t point)
   (ensure (and (timeline? t) (coord? point) (< point (timeline-length t)))
           'timeline "point outside half-open output domain" point)
   (let ((v (timeline-entries t)))
@@ -63,16 +64,18 @@
              (e (vector-ref v mid)))
         (cond ((< point (car e)) (search lo mid))
               ((>= point (entry-end e)) (search (+ mid 1) hi))
-              (else e))))))
+              (else mid))))))
 
 (define (timeline-point t p)
-  (let ((e (entry-at t p)))
+  (let ((e (vector-ref (timeline-entries t) (entry-index-at t p))))
     (list (cadr e) (+ (caddr e) (- p (car e))))))
 
-;; Windows are (start end) in the input timeline. Order is preserved, so
-;; deletion, repetition and reordering remain visible. Empty windows are
-;; identity-free and add no runs. Validate every window before creating output.
-(define (timeline-compose t windows)
+;; Walk maximal intersections in declared window order. Search only the
+;; initial entry of each nonempty window, then advance through its adjacent
+;; output entries. Every window is validated before calling the collector.
+;; Return (accumulator binary-searches raw-pieces); the raw budget is checked
+;; before normalization and before emitting each piece.
+(define (walk-windows t windows collect initial)
   (ensure (and (timeline? t) (list? windows) (<= (length windows) max-runs))
           'timeline "invalid timeline or oversized window list")
   (for-each
@@ -82,18 +85,39 @@
                   (<= (car w) (cadr w) (timeline-length t)))
              'timeline "invalid source window" w))
    windows)
-  (let outer ((todo windows) (rev '()) (n 0))
-    (if (null? todo)
-        (make-timeline (reverse rev))
-        (let inner ((pos (caar todo)) (end (cadar todo)) (rev rev) (n n))
-          (if (= pos end)
-              (outer (cdr todo) rev n)
-              (let* ((e (entry-at t pos))
-                     (stop (min end (entry-end e)))
-                     (source (+ (caddr e) (- pos (car e))))
-                     (piece (list (cadr e) source (+ source (- stop pos)))))
-                (ensure (< n max-runs) 'timeline "composition exceeds run budget")
-                (inner stop end (cons piece rev) (+ n 1))))))))
+  (let ((entries (timeline-entries t)))
+    (let outer ((todo windows) (wi 0) (output 0) (acc initial) (searches 0) (n 0))
+      (if (null? todo)
+          (list acc searches n)
+          (let ((start (caar todo)) (end (cadar todo)))
+            (if (= start end)
+                (outer (cdr todo) (+ wi 1) output acc searches n)
+                (let inner ((pos start) (index (entry-index-at t start))
+                            (output output) (acc acc) (n n))
+                  (let* ((e (vector-ref entries index))
+                         (stop (min end (entry-end e)))
+                         (next (+ output (- stop pos)))
+                         (source (+ (caddr e) (- pos (car e))))
+                         (source-end (+ source (- stop pos))))
+                    (ensure (< n max-runs) 'timeline "composition exceeds run budget")
+                    (let ((collected (collect acc wi output next pos stop
+                                              (cadr e) source source-end)))
+                      (if (= stop end)
+                          (outer (cdr todo) (+ wi 1) next collected (+ searches 1) (+ n 1))
+                          (inner stop (+ index 1) next collected (+ n 1))))))))))))
+
+;; Work is observable without making a timing claim. Empty windows cause no
+;; binary search; adjacent pieces remain covered by the raw output budget.
+(define (timeline-compose-with-work t windows)
+  (let ((work (walk-windows
+               t windows
+               (lambda (acc wi output next pos stop label source source-end)
+                 (cons (list label source source-end) acc))
+               '())))
+    (list (make-timeline (reverse (car work))) (cadr work) (caddr work))))
+
+(define (timeline-compose t windows)
+  (car (timeline-compose-with-work t windows)))
 
 ;; A per-label balanced tree ordered by source start. The subtree's minimum
 ;; start and maximum end are exact half-open bounds. Never drop coincident
@@ -183,29 +207,27 @@
 ;; Each row is (window-index output-start output-end input-start input-end
 ;;              label source-start source-end). Nonempty windows are split
 ;; maximally at the original run boundaries, not at arbitrary positions.
+;; A single traversal produces both the raw intersection rows and the
+;; canonical run list. Derive the run claim from rows; the independent
+;; verifier still reconstructs and checks coverage with its own linear scan.
+(define (timeline-compose-certificate-with-work t windows)
+  (let* ((work (walk-windows
+                t windows
+                (lambda (acc wi output next pos stop label source source-end)
+                  (cons (list wi output next pos stop label source source-end) acc))
+                '()))
+         (rows (reverse (car work)))
+         (claimed (timeline-runs
+                   (make-timeline (map (lambda (row) (list-tail row 5)) rows)))))
+    (list (list 'symbolic-compose-v1 claimed rows) (cadr work) (caddr work))))
+
 (define (timeline-compose-certificate t windows)
-  (let ((claimed (timeline-runs (timeline-compose t windows))))
-    (let outer ((todo windows) (wi 0) (output 0) (rev '()) (n 0))
-      (if (null? todo)
-          (list 'symbolic-compose-v1 claimed (reverse rev))
-          (let inner ((pos (caar todo)) (end (cadar todo))
-                      (output output) (rev rev) (n n))
-            (if (= pos end)
-                (outer (cdr todo) (+ wi 1) output rev n)
-                (let* ((e (entry-at t pos))
-                       (stop (min end (entry-end e)))
-                       (next (+ output (- stop pos)))
-                       (source (+ (caddr e) (- pos (car e)))))
-                  (ensure (< n max-runs) 'timeline "certificate exceeds run budget")
-                  (inner stop end next
-                         (cons (list wi output next pos stop (cadr e)
-                                     source (+ source (- stop pos))) rev)
-                         (+ n 1)))))))))
+  (car (timeline-compose-certificate-with-work t windows)))
 
 (define max-verification-work 2000000)
 
 ;; Independent bounded verifier: rebuild a linear table from original runs.
-;; It never calls entry-at, timeline-compose, or the certificate producer.
+;; It never calls entry-index-at, timeline-compose, or the certificate producer.
 ;; The conservative work cap bounds linear original-run scans; exhaustion
 ;; returns UNKNOWN, never INVALID or a partial positive assertion.
 (define* (verify-compose-certificate t windows certificate

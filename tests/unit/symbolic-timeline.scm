@@ -248,3 +248,51 @@
     (check-equal (map (lambda (i) (+ i 1/3)) (iota 256)) (car result))
     (check-equal 256 (cadr result))
     (check-equal '() (timeline-preimages timeline 'x 1))))
+
+;; Derive expected row boundaries directly from the original unit-spaced runs,
+;; not from point lookup, composition, inverse index or the certificate producer.
+(define (literal-unit-rows raw windows)
+  (let outer ((todo windows) (wi 0) (output 0) (rev '()))
+    (if (null? todo) (reverse rev)
+        (let inner ((runs raw) (index 0) (output output) (rev rev))
+          (if (null? runs)
+              (outer (cdr todo) (+ wi 1) output rev)
+              (let* ((lo (max index (caar todo)))
+                     (hi (min (+ index 1) (cadar todo)))
+                     (r (car runs)))
+                (if (< lo hi)
+                    (let* ((source (+ (cadr r) (- lo index)))
+                           (next (+ output (- hi lo))))
+                      (inner (cdr runs) (+ index 1) next
+                             (cons (list wi output next lo hi (car r)
+                                         source (+ source (- hi lo))) rev)))
+                    (inner (cdr runs) (+ index 1) output rev))))))))
+
+(test "composition and certificate share one initial search per nonempty window"
+  (let* ((raw (map (lambda (i)
+                     (list (if (even? i) 'a 'b) (+ (* i 3) 1/7) (+ (* i 3) 8/7)))
+                   (iota 512)))
+         (timeline (make-timeline raw))
+         (ws '((1/2 1023/2) (512 512) (10 12) (0 1) (10 12)))
+         (expected (literal-unit-rows raw ws))
+         (composed (timeline-compose-with-work timeline ws))
+         (certified (timeline-compose-certificate-with-work timeline ws))
+         (certificate (car certified)))
+    (check-equal 517 (length expected))
+    (check-equal expected (caddr certificate))
+    (check-equal (map (lambda (row) (list-tail row 5)) expected)
+                 (timeline-runs (car composed)))
+    (check-equal '(4 517) (cdr composed))
+    (check-equal '(4 517) (cdr certified))
+    (check-equal 'valid (verify-compose-certificate timeline ws certificate))
+    (check-equal '(0 0) (cdr (timeline-compose-with-work timeline '((512 512)))))
+    (check-equal '(0 0) (cdr (timeline-compose-certificate-with-work timeline '())))
+    (check-error 'timeline (lambda () (timeline-compose-with-work timeline '((0 1) (0 513)))))
+    (format #t "Window cursor: ~a initial searches, ~a maximal pieces; certificate uses one traversal.~%"
+            (cadr certified) (caddr certified))))
+
+(test "raw piece budget holds even across repeated windows"
+  (let* ((timeline (make-timeline '((a 0 1) (b 0 1))))
+         (windows (map (lambda (_) '(0 2)) (iota 50001))))
+    (check-error 'timeline (lambda () (timeline-compose timeline windows)))
+    (check-error 'timeline (lambda () (timeline-compose-certificate timeline windows)))))
