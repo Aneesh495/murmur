@@ -88,3 +88,17 @@ empty selections, and raw-output budget rejection.
 The inverse index is independently lazy: it partitions by symbolic label
 and prunes exact source intervals by subtree minimum start and maximum end.
 It preserves every occurrence rather than folding coincident source ranges.
+
+## Label-indexed multiplicity profiles
+
+A range query prunes a label subtree whenever its smallest start is not
+less than the requested end, or its greatest end is not greater than the
+requested start. Every retained interval is individually clipped to the
+half-open requested interval before producing two signed endpoints;
+coincident endpoints are grouped and zero-depth gaps remain explicit.
+For v visited tree nodes and m nonempty clipped intervals, the sweep
+cost is O(v + m log m) after the shared lazy index has been constructed.
+Highly overlapping inputs still require every matching entry; sparse
+range queries benefit from the subtree bounds. Independent finite source
+token tests remain the oracle for multiplicity and conservation, with
+fractional, empty, touching, sparse and coincident controls.
