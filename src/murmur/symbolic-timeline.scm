@@ -6,7 +6,7 @@
   #:use-module (srfi srfi-9)
   #:export (make-timeline timeline? timeline-length timeline-runs
             timeline-point timeline-compose
-            timeline-preimages timeline-source-profile
+            timeline-preimages timeline-preimages-with-work timeline-source-profile
             timeline-compose-certificate verify-compose-certificate
             timeline-flatten-windows))
 
@@ -15,9 +15,10 @@
   (and (rational? x) (exact? x) (>= x 0)))
 
 (define-record-type <timeline>
-  (%timeline length entries) timeline?
+  (%timeline length entries inverse) timeline?
   (length timeline-length)
-  (entries timeline-entries))
+  (entries timeline-entries)
+  (inverse timeline-inverse))
 
 ;; Internal entry: (output-start label source-start source-end).
 ;; The source length equals the output length, in exact rational arithmetic.
@@ -35,7 +36,8 @@
           'timeline "invalid or oversized run list")
   (let loop ((rest runs) (at 0) (rev '()))
     (if (null? rest)
-        (%timeline at (list->vector (reverse rev)))
+        (let ((entries (list->vector (reverse rev))))
+          (%timeline at entries (delay (build-inverse-index entries))))
         (let* ((r (checked-run (car rest)))
                (label (car r)) (lo (cadr r)) (hi (caddr r))
                (end (+ at (- hi lo)))
@@ -93,16 +95,54 @@
                 (ensure (< n max-runs) 'timeline "composition exceeds run budget")
                 (inner stop end (cons piece rev) (+ n 1))))))))
 
-;; Every matching output point, ascending. Repeated occurrences are retained.
-(define (timeline-preimages t label point)
+;; A per-label balanced tree ordered by source start. The subtree's minimum
+;; start and maximum end are exact half-open bounds. Never drop coincident
+;; intervals: their distinct output starts are part of the answer.
+(define (build-inverse-index entries)
+  (let ((groups (make-hash-table)) (trees (make-hash-table)))
+    (let collect ((i 0))
+      (when (< i (vector-length entries))
+        (let ((e (vector-ref entries i)))
+          (hashq-set! groups (cadr e) (cons e (hashq-ref groups (cadr e) '()))))
+        (collect (+ i 1))))
+    (hash-for-each
+     (lambda (label group)
+       (let ((ordered (list->vector (sort group (lambda (a b) (< (caddr a) (caddr b)))))))
+         (define (build lo hi)
+           (if (= lo hi) #f
+               (let* ((mid (quotient (+ lo hi) 2))
+                      (e (vector-ref ordered mid))
+                      (left (build lo mid))
+                      (right (build (+ mid 1) hi))
+                      (upper (max (cadddr e)
+                                  (if left (vector-ref left 1) 0)
+                                  (if right (vector-ref right 1) 0))))
+                 (vector (caddr (vector-ref ordered lo)) upper e left right))))
+         (hashq-set! trees label (build 0 (vector-length ordered)))))
+     groups)
+    trees))
+
+;; Return positions and actual visited nodes. The lazy index is built only
+;; on the first inverse query; subsequent queries reuse the immutable tree.
+(define (timeline-preimages-with-work t label point)
   (ensure (and (timeline? t) (symbol? label) (coord? point))
           'timeline "invalid inverse source coordinate")
-  (filter-map
-   (lambda (e)
-     (and (eq? label (cadr e)) (<= (caddr e) point)
-          (< point (cadddr e))
-          (+ (car e) (- point (caddr e)))))
-   (vector->list (timeline-entries t))))
+  (let ((visits 0) (matches '()))
+    (define (walk node)
+      (when node
+        (set! visits (+ visits 1))
+        (when (and (<= (vector-ref node 0) point) (< point (vector-ref node 1)))
+          (let ((e (vector-ref node 2)))
+            (when (and (<= (caddr e) point) (< point (cadddr e)))
+              (set! matches (cons (+ (car e) (- point (caddr e))) matches))))
+          (walk (vector-ref node 3))
+          (walk (vector-ref node 4)))))
+    (walk (hashq-ref (force (timeline-inverse t)) label #f))
+    (list (sort matches <) visits)))
+
+;; Every matching output point, ascending. Repeated occurrences are retained.
+(define (timeline-preimages t label point)
+  (car (timeline-preimages-with-work t label point)))
 
 ;; Exact source multiplicity partition over [lo, hi), including uncovered gaps.
 ;; The sweep processes grouped endpoint deltas, not individual positions.
