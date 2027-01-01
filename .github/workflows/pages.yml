@@ -36,7 +36,7 @@ jobs:
           PLAYWRIGHT_ROOT="$RUNNER_TEMP/murmur-browser" node tests/review-browser.cjs _site/review/review.html
       - name: Ensure static entrypoint exists
         run: test -s _site/index.html
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: _site
   deploy:
